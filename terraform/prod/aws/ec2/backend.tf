@@ -1,7 +1,7 @@
 terraform {
   cloud {
     workspaces {
-      name = "prod-aws"
+      name = "prod-aws-ec2"
     }
   }
 }

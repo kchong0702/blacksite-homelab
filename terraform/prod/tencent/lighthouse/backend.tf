@@ -1,7 +1,7 @@
 terraform {
   cloud {
     workspaces {
-      name = "prod-tencent"
+      name = "prod-tencent-lighthouse"
     }
   }
 }

@@ -36,7 +36,7 @@ ansible/
 ├── inventories/<env>/          hosts.yml and group_vars/<group>/; each app is a group with app.yml, vault.yml and caddy.yml
 ├── roles/                      one role per concern, and compose_app, which deploys any app
 └── playbooks/                  site.yml with one play per group, backup.yml, deploy.yml
-docs/runbooks/                  bootstrap, move-host, add-database, restore-bytebase, environment-layout
+docs/runbooks/                  bootstrap, move-host, add-database, restore-bytebase
 ```
 
 A staging environment would be a `terraform/staging/` and an `ansible/inventories/staging/` of the same shape.
@@ -64,7 +64,7 @@ mise install
 pre-commit install
 ```
 
-Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. New stacks name it after their path, such as `prod-aws-network`, and stacks that moved keep their old name, such as `prod-aws` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io`, `TFE_TOKEN` and `TFE_ORGANIZATION` (the same token and organization, for `tfe_outputs`) and the provider variables the Deploy workflow sets for that stack, then run `terraform init` and `terraform plan` in the stack directory.
+Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. Each is named after its stack's path, such as `prod-aws-ec2` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io`, `TFE_TOKEN` and `TFE_ORGANIZATION` (the same token and organization, for `tfe_outputs`) and the provider variables the Deploy workflow sets for that stack, then run `terraform init` and `terraform plan` in the stack directory.
 
 ## GitHub repository settings
 
@@ -152,4 +152,3 @@ Add `-e commit=<sha>` to take the compose files from another commit, and `-e tag
 - [Move the host to another cloud](docs/runbooks/move-host.md)
 - [Add a database to Bytebase](docs/runbooks/add-database.md)
 - [Restore Bytebase from a backup](docs/runbooks/restore-bytebase.md)
-- [Move to the environment-first layout](docs/runbooks/environment-layout.md)

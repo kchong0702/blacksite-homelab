@@ -1,7 +1,7 @@
 terraform {
   cloud {
     workspaces {
-      name = "prod-contabo"
+      name = "prod-contabo-vps"
     }
   }
 }

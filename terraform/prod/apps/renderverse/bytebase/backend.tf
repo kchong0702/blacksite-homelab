@@ -1,7 +1,7 @@
 terraform {
   cloud {
     workspaces {
-      name = "prod-bytebase"
+      name = "prod-apps-renderverse-bytebase"
     }
   }
 }

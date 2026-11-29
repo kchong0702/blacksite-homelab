@@ -1,7 +1,7 @@
 terraform {
   cloud {
     workspaces {
-      name = "prod-gcp"
+      name = "prod-gcp-gce"
     }
   }
 }

@@ -1,7 +1,7 @@
 terraform {
   cloud {
     workspaces {
-      name = "global-cloudflare"
+      name = "shared-cloudflare"
     }
   }
 }
