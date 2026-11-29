@@ -1,0 +1,213 @@
+- name: Check that the app has the services to deploy
+  ansible.builtin.assert:
+    that: compose_app_services | difference(__compose_app_all_services) | length == 0
+    fail_msg: "{{ compose_app_name }} has no service named {{ compose_app_services | difference(__compose_app_all_services) | join(', ') }}."
+    quiet: true
+
+- name: Check that every .env value fits in single quotes
+  ansible.builtin.assert:
+    that: __compose_app_unquotable | length == 0
+    fail_msg: "{{ __compose_app_unquotable | join(', ') }} contain a single quote or a newline."
+    quiet: true
+  vars:
+    __compose_app_unquotable: >-
+      {{ __compose_app_env | dict2items | selectattr('value', 'string')
+      | selectattr('value', 'search', "['\n]") | map(attribute='key') | list }}
+
+- name: Find the latest commit of the branch
+  ansible.builtin.git:
+    repo: "{{ compose_app_definition.repo }}"
+    dest: "{{ compose_app_dir }}"
+    version: "{{ compose_app_definition.branch | default('main') }}"
+    clone: false
+    update: false
+  register: __compose_app_latest
+  changed_when: false
+  when: compose_app_commit | length == 0
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Check that the commit is a full SHA
+  ansible.builtin.assert:
+    that: __compose_app_commit is match('^[0-9a-f]{40}$')
+    fail_msg: Pass commit as a full 40-character SHA.
+    quiet: true
+
+- name: Read the image each service runs
+  ansible.builtin.slurp:
+    src: "{{ __compose_app_state_file }}"
+  register: __compose_app_state
+  failed_when: false
+
+- name: Create the app directory
+  ansible.builtin.file:
+    path: "{{ compose_app_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Find Compose override files in the app directory
+  ansible.builtin.find:
+    paths: "{{ compose_app_dir }}"
+    patterns: ["*.override.yaml", "*.override.yml"]
+  register: __compose_app_overrides
+
+- name: Check that the app directory has no Compose override file
+  ansible.builtin.assert:
+    that: __compose_app_overrides.files | length == 0
+    fail_msg: >-
+      Remove {{ __compose_app_overrides.files | map(attribute='path') | join(', ') }}. Compose override files are for local
+      runs only, and their settings, such as local database URLs, must never reach a deployed app.
+    quiet: true
+
+- name: Put the app's files on the host at the commit
+  vars:
+    __compose_app_files: "{{ compose_app_definition.compose_files + compose_app_definition.files | default([]) }}"
+  block:
+    - name: Create a directory for the checkout
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: -compose-app
+      register: __compose_app_checkout
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Check out the commit
+      ansible.builtin.git:
+        repo: "{{ compose_app_definition.repo }}"
+        dest: "{{ __compose_app_checkout.path }}"
+        version: "{{ __compose_app_commit }}"
+        refspec: "{{ __compose_app_commit }}"
+        depth: 1
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Create the directories of the app's files
+      ansible.builtin.file:
+        path: "{{ compose_app_dir }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ __compose_app_files | map('dirname') | select | unique | list }}"
+
+    - name: Copy the app's files
+      ansible.builtin.copy:
+        src: "{{ __compose_app_checkout.path }}/{{ item }}"
+        dest: "{{ compose_app_dir }}/{{ item }}"
+        mode: "0644"
+      loop: "{{ __compose_app_files }}"
+  always:
+    - name: Remove the checkout
+      ansible.builtin.file:
+        path: "{{ __compose_app_checkout.path }}"
+        state: absent
+      when: __compose_app_checkout.path is defined
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+- name: Pull the images
+  block:
+    - name: Log in to the registry
+      community.docker.docker_login:
+        registry_url: "{{ compose_app_definition.registry | split('/') | first }}"
+        username: "{{ compose_app_registry_username }}"
+        password: "{{ compose_app_registry_password }}"
+      when: compose_app_registry_password | length > 0
+      no_log: true
+
+    - name: Pull each image at the tag
+      community.docker.docker_image_pull:
+        name: "{{ compose_app_definition.registry }}/{{ item }}"
+        tag: "{{ compose_app_image_tag }}"
+      register: __compose_app_pulls
+      loop: "{{ __compose_app_images }}"
+  always:
+    - name: Log out of the registry
+      community.docker.docker_login:
+        registry_url: "{{ compose_app_definition.registry | split('/') | first }}"
+        state: absent
+      when: compose_app_registry_password | length > 0
+
+- name: Migrate, start and check the services
+  block:
+    - name: Write the .env files
+      ansible.builtin.template:
+        src: env.j2
+        dest: "{{ compose_app_dir }}/{{ __compose_app_env_file.path }}"
+        mode: "0600"
+      vars:
+        __compose_app_refs: "{{ __compose_app_after }}"
+      loop: "{{ __compose_app_env_files }}"
+      loop_control:
+        loop_var: __compose_app_env_file
+        label: "{{ __compose_app_env_file.path }}"
+      no_log: true
+
+    - name: Run the migrations
+      community.docker.docker_compose_v2_run:
+        project_src: "{{ compose_app_dir }}"
+        files: "{{ compose_app_definition.compose_files }}"
+        service: "{{ item.service }}"
+        command: "{{ item.command }}"
+        no_deps: true
+        cleanup: true
+      register: __compose_app_migration
+      failed_when: __compose_app_migration.rc != 0
+      loop: "{{ compose_app_definition.migrations | default([]) | selectattr('service', 'in', __compose_app_targets) | list }}"
+      loop_control:
+        label: "{{ item.service }}"
+
+    - name: Start the services
+      community.docker.docker_compose_v2:
+        project_src: "{{ compose_app_dir }}"
+        files: "{{ compose_app_definition.compose_files }}"
+        services: "{{ __compose_app_targets }}"
+        dependencies: false
+        pull: missing
+        wait: true
+        wait_timeout: "{{ compose_app_health_retries * compose_app_health_delay }}"
+
+    - name: Check the services' health
+      ansible.builtin.uri:
+        url: "{{ item.health_url }}"
+      register: __compose_app_health
+      until: __compose_app_health is succeeded
+      retries: "{{ compose_app_health_retries }}"
+      delay: "{{ compose_app_health_delay }}"
+      loop: "{{ compose_app_definition.services | selectattr('name', 'in', __compose_app_targets) | selectattr('health_url', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.name }}"
+  rescue:
+    - name: Put the images each service ran before back in the root .env file
+      ansible.builtin.template:
+        src: env.j2
+        dest: "{{ compose_app_dir }}/.env"
+        mode: "0600"
+      vars:
+        __compose_app_refs: "{{ __compose_app_rollback }}"
+        __compose_app_env_file: "{{ __compose_app_env_files | last }}"
+      no_log: true
+
+    - name: Start the services at the images they ran before
+      community.docker.docker_compose_v2:
+        project_src: "{{ compose_app_dir }}"
+        files: "{{ compose_app_definition.compose_files }}"
+        services: "{{ __compose_app_targets | select('in', __compose_app_before) | list }}"
+        dependencies: false
+        pull: missing
+      when: __compose_app_targets | select('in', __compose_app_before) | list | length > 0
+
+    - name: Fail the deploy
+      ansible.builtin.fail:
+        msg: >-
+          Deploying {{ compose_app_name }} failed. These services went back to the image they ran before:
+          {{ __compose_app_targets | select('in', __compose_app_before) | join(', ') or 'none' }}.
+          Services deployed for the first time keep running the new image.
+
+- name: Record the image each service runs
+  ansible.builtin.copy:
+    dest: "{{ __compose_app_state_file }}"
+    content: "{{ __compose_app_after | to_nice_json }}\n"
+    mode: "0644"

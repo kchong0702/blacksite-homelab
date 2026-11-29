@@ -1,0 +1,3 @@
+caddy_sites_renderverse:
+  - host: "{{ ops_subdomain }}.{{ domain }}"
+    upstream: 127.0.0.1:5174

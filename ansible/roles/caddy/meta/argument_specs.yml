@@ -6,7 +6,9 @@ argument_specs:
         type: list
         elements: dict
         default: []
-        description: Sites Caddy serves, each bound to the host's tailscale0 address.
+        description: >-
+          Sites Caddy serves, each bound to the host's tailscale0 address. Caddy also serves the sites in every variable
+          named caddy_sites_<name>, such as an app group's caddy_sites_<app>.
         options:
           host:
             type: str

@@ -1,0 +1,31 @@
+__compose_app_all_services: "{{ compose_app_definition.services | map(attribute='name') | list }}"
+__compose_app_service_images: >-
+  {{ compose_app_definition.services | selectattr('image', 'defined') | items2dict(key_name='name', value_name='image') }}
+__compose_app_chosen: "{{ compose_app_services or __compose_app_all_services }}"
+__compose_app_images: >-
+  {{ __compose_app_chosen | select('in', __compose_app_service_images)
+  | map('extract', __compose_app_service_images) | unique | list }}
+__compose_app_targets: >-
+  {{ compose_app_definition.services
+  | selectattr('name', 'in', __compose_app_chosen
+  + (__compose_app_service_images | dict2items | selectattr('value', 'in', __compose_app_images) | map(attribute='key') | list))
+  | map(attribute='name') | list }}
+__compose_app_commit: "{{ compose_app_commit or __compose_app_latest.after }}"
+__compose_app_env: "{{ compose_app_definition.env | default({}) | combine(compose_app_secrets) }}"
+__compose_app_env_files: >-
+  {{ compose_app_definition.env_files | rejectattr('path', 'eq', '.env') | list
+  + [compose_app_definition.env_files | selectattr('path', 'eq', '.env') | first | default({'path': '.env', 'prefixes': []})] }}
+__compose_app_state_file: "{{ compose_app_dir }}/.deployed.json"
+__compose_app_before: "{{ __compose_app_state.content | b64decode | from_json if __compose_app_state.content is defined else {} }}"
+__compose_app_pulled: >-
+  {{ dict(__compose_app_pulls.results | map(attribute='item')
+  | zip(__compose_app_pulls.results | map(attribute='image.RepoDigests') | map('first'))) }}
+__compose_app_after: >-
+  {{ __compose_app_before | combine(dict(__compose_app_targets | select('in', __compose_app_service_images)
+  | zip(__compose_app_targets | select('in', __compose_app_service_images)
+  | map('extract', __compose_app_service_images) | map('extract', __compose_app_pulled)))) }}
+__compose_app_rollback: "{{ __compose_app_after | combine(__compose_app_before) }}"
+__compose_app_image_variables: >-
+  {{ dict(__compose_app_refs | dict2items | selectattr('key', 'in', __compose_app_service_images) | map(attribute='key')
+  | map('extract', __compose_app_service_images) | map('upper') | map('replace', '-', '_') | map('regex_replace', '$', '_IMAGE')
+  | zip(__compose_app_refs | dict2items | selectattr('key', 'in', __compose_app_service_images) | map(attribute='value'))) }}

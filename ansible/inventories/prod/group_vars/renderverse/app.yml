@@ -1,0 +1,68 @@
+renderverse_app:
+  repo: https://github.com/kchong0702/renderverse-portfolio.git
+  branch: main
+  registry: ghcr.io/kchong0702
+  compose_files:
+    - docker-compose.yaml
+  files:
+    - apps/artifact-service/docker-compose.yaml
+    - apps/ezbot-harness/docker-compose.yaml
+    - apps/ezcareer-harness/docker-compose.yaml
+    - apps/ops-api/docker-compose.yaml
+    - apps/ops-web/docker-compose.yaml
+    - apps/renderverse/docker-compose.yaml
+    - infra/otel-collector/config.yaml
+    - infra/seccomp/chromium.json
+  services:
+    - name: otel-collector
+      health_url: http://127.0.0.1:13133/
+    - name: artifact-service
+      image: artifact-service
+      health_url: http://127.0.0.1:8210/artifact-service/health
+    - name: ezcareer-harness
+      image: ezcareer-harness
+      health_url: http://127.0.0.1:8200/ezcareer/health
+    - name: ops-api
+      image: ops-api
+      health_url: http://127.0.0.1:8100/ops-api/health
+    - name: ops-worker
+      image: ops-api
+    - name: ops-web
+      image: ops-web
+      health_url: http://127.0.0.1:5174/
+    - name: laya
+      image: ezbot-laya
+      health_url: http://127.0.0.1:8001/health
+    - name: ezbot
+      image: ezbot
+      health_url: http://127.0.0.1:8000/health
+  migrations:
+    - service: ops-api
+      command: alembic upgrade head
+    - service: ezcareer-harness
+      command: alembic upgrade head
+  env_files:
+    - path: .env
+      prefixes: [COLLECTOR_, DEPLOYMENT_ENV]
+    - path: apps/ops-api/.env
+      prefixes: [OPS_API_]
+    - path: apps/ezcareer-harness/.env
+      prefixes: [EZCAREER_HARNESS_, AIGW_, OPENAI_, ANTHROPIC_]
+    - path: apps/artifact-service/.env
+      prefixes: [ARTIFACT_SERVICE_]
+    - path: apps/ezbot-harness/.env
+      prefixes: [EZBOT_, LAYA_, GROQ_, MISTRAL_, GOOGLE_, OPENROUTER_]
+  env:
+    DEPLOYMENT_ENV: prod
+    OPS_API_APP__ENV: prod
+    OPS_API_APP__CORS_ORIGIN: "https://{{ ops_subdomain }}.{{ domain }}"
+    OPS_API_AUTH__ENABLED: "true"
+    OPS_API_AUTH__WEB_URL: "https://{{ ops_subdomain }}.{{ domain }}"
+    OPS_API_AUTH__OIDC__GOOGLE__CLIENT_ID: ""
+    OPS_API_AUTH__GITHUB__CLIENT_ID: ""
+    OPS_API_GOOGLE__CLIENT_ID: ""
+    OPS_API_STORAGE__R2__BUCKET: portfolio
+    OPS_API_STORAGE__R2__PRIVATE_BUCKET: uploads
+    OPS_API_PORTFOLIO__SITE_URL: "https://{{ domain }}"
+    AIGW_BASE_URL: ""
+    EZBOT_APP__CORS_ORIGIN: "https://{{ domain }}"

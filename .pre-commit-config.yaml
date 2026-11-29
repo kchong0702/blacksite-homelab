@@ -35,6 +35,11 @@ repos:
 
   - repo: local
     hooks:
+      - id: ansible-vault-encrypted
+        name: check that vault files are encrypted
+        entry: sh -c 'for file; do head -n 1 "$file" | grep -q "^\$ANSIBLE_VAULT;" || { echo "$file is not encrypted with ansible-vault"; exit 1; }; done' --
+        language: system
+        files: (^|/)vault\.yml$
       - id: check-ai-attribution
         name: check commit message for AI attribution
         entry: node scripts/workflows/check-ai-attribution.mjs --message-file
