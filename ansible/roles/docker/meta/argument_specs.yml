@@ -7,3 +7,11 @@ argument_specs:
         elements: str
         default: [docker.io, docker-compose-v2]
         description: Apt packages that provide Docker and compose.
+      docker_log_max_size:
+        type: str
+        default: 10m
+        description: Size at which Docker rotates a container's json-file log.
+      docker_log_max_files:
+        type: int
+        default: 3
+        description: Rotated log files Docker keeps per container.
