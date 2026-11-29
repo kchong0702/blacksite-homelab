@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - terraform/**
-      - scripts/workflows/cloud-stacks.sh
+      - scripts/workflows/*.sh
       - .github/workflows/plan.yml
       - .github/workflows/reusable-terraform.yml
       - .github/workflows/reusable-preflight.yml
@@ -22,7 +22,8 @@ jobs:
     uses: ./.github/workflows/reusable-terraform.yml
     with:
       command: plan
-      stacks: '["shared/tailscale","shared/cloudflare","prod/cloudflare","prod/apps/renderverse/cloudflare"]'
+      stacks: '["shared/tailscale","shared/cloudflare","prod/cloudflare"]'
+      apps: infrastructure
       active_cloud: true
     secrets: inherit
 
@@ -37,6 +38,7 @@ jobs:
     uses: ./.github/workflows/reusable-terraform.yml
     with:
       command: plan
-      stacks: '["prod/apps/renderverse/bytebase"]'
+      stacks: '[]'
+      apps: databases
       tailnet: true
     secrets: inherit

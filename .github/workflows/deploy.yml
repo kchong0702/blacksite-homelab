@@ -6,7 +6,7 @@ on:
     paths:
       - terraform/**
       - ansible/**
-      - scripts/workflows/cloud-stacks.sh
+      - scripts/workflows/*.sh
       - .github/workflows/deploy.yml
       - .github/workflows/reusable-terraform.yml
       - .github/workflows/reusable-preflight.yml
@@ -25,7 +25,8 @@ jobs:
     uses: ./.github/workflows/reusable-terraform.yml
     with:
       command: apply
-      stacks: '["shared/tailscale","shared/cloudflare","prod/cloudflare","prod/apps/renderverse/cloudflare"]'
+      stacks: '["shared/tailscale","shared/cloudflare","prod/cloudflare"]'
+      apps: infrastructure
       active_cloud: true
     secrets: inherit
 
@@ -88,6 +89,7 @@ jobs:
     uses: ./.github/workflows/reusable-terraform.yml
     with:
       command: apply
-      stacks: '["prod/apps/renderverse/bytebase"]'
+      stacks: '[]'
+      apps: databases
       tailnet: true
     secrets: inherit
