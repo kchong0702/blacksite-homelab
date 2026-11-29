@@ -2,6 +2,7 @@
 terraform/modules/**/.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
+secrets.auto.tfvars.json
 crash.log
 .env
 .env.*

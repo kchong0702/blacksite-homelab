@@ -65,7 +65,7 @@ mise install
 pre-commit install
 ```
 
-Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. Each is named after its stack's path, such as `prod-aws-ec2` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io`, `TFE_TOKEN` and `TFE_ORGANIZATION` (the same token and organization, for `tfe_outputs`) and the provider variables the Deploy workflow sets for that stack, then run `terraform init` and `terraform plan` in the stack directory.
+Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. Each is named after its stack's path, such as `prod-aws-ec2` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io`, `TFE_TOKEN` and `TFE_ORGANIZATION` (the same token and organization, for `tfe_outputs`) and the provider variables the Deploy workflow sets for that stack, write an app stack's `APP_TF_VARS` entry to `secrets.auto.tfvars.json` in its directory, then run `terraform init` and `terraform plan` in the stack directory.
 
 ### Grafana Cloud
 
@@ -105,7 +105,7 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 | `OPS_DATABASE_URL` | The backup timer, through Ansible | The full Supabase session pooler connection URL of the ops database |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | The OpenTelemetry collector's Grafana Cloud export, through Ansible | The access policy token from [Grafana Cloud](#grafana-cloud). Empty keeps the collector on its `debug` exporter |
 | `BYTEBASE_SERVICE_ACCOUNT`, `BYTEBASE_SERVICE_KEY` | Bytebase provider | The service account from bootstrap step 9 |
-| `OPS_API_DB_USERNAME`, `OPS_API_DB_PASSWORD` | `TF_VAR_ops_api_db_username`, `TF_VAR_ops_api_db_password` | The Supabase pooler user from [add-database](docs/runbooks/add-database.md) |
+| `APP_TF_VARS` | Each app stack's sensitive Terraform variables. Plan and Deploy write the stack's entry to `terraform/<stack>/secrets.auto.tfvars.json`, mode `0600` and git-ignored, and mask its values | JSON keyed by stack path, such as `{"prod/apps/renderverse/bytebase": {"ops_api_db_username": "…", "ops_api_db_password": "…"}}`. The ops-api user is the Supabase pooler user from [add-database](docs/runbooks/add-database.md). A stack with no entry gets `{}` |
 | `ANSIBLE_VAULT_PASSWORD` | Deploy app only: the playbook that uses an app's secrets | The password you encrypt each vault value with, see [Create an app's vault](#create-an-apps-vault) |
 | `GHCR_TOKEN` | Deploy app: the host's registry login before it pulls the app images, and the Pages site pulls | A GitHub personal access token with `read:packages`, from the account that owns the packages |
 | `CLOUDFLARE_PAGES_TOKEN` | Deploy app: `wrangler pages deploy` | The `pages_deploy_token` output of `prod/cloudflare`, bootstrap step 7. It can deploy any Pages project in the account, so every app's sites share it |

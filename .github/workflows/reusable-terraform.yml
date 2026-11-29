@@ -51,8 +51,6 @@ env:
   BYTEBASE_URL: ${{ vars.BYTEBASE_URL }}
   BYTEBASE_SERVICE_ACCOUNT: ${{ secrets.BYTEBASE_SERVICE_ACCOUNT }}
   BYTEBASE_SERVICE_KEY: ${{ secrets.BYTEBASE_SERVICE_KEY }}
-  TF_VAR_ops_api_db_username: ${{ secrets.OPS_API_DB_USERNAME }}
-  TF_VAR_ops_api_db_password: ${{ secrets.OPS_API_DB_PASSWORD }}
 
 jobs:
   stacks:
@@ -113,6 +111,15 @@ jobs:
         if: env.TF_VAR_project_id != ''
         run: echo "::add-mask::$TF_VAR_project_id"
 
+      - name: Write the stack's secret variables
+        env:
+          APP_TF_VARS: ${{ secrets.APP_TF_VARS }}
+          STACK: ${{ matrix.stack }}
+        run: |
+          vars=$(jq -c --arg stack "$STACK" '.[$stack] // {}' <<< "${APP_TF_VARS:-null}")
+          jq -r '.. | strings | split("\n")[] | select(. != "") | "::add-mask::" + .' <<< "$vars"
+          (umask 077 && echo "$vars" > secrets.auto.tfvars.json)
+
       - name: Init
         run: terraform init -input=false
 
@@ -164,6 +171,15 @@ jobs:
       - name: Mask the GCP project id
         if: env.TF_VAR_project_id != ''
         run: echo "::add-mask::$TF_VAR_project_id"
+
+      - name: Write the stack's secret variables
+        env:
+          APP_TF_VARS: ${{ secrets.APP_TF_VARS }}
+          STACK: ${{ matrix.stack }}
+        run: |
+          vars=$(jq -c --arg stack "$STACK" '.[$stack] // {}' <<< "${APP_TF_VARS:-null}")
+          jq -r '.. | strings | split("\n")[] | select(. != "") | "::add-mask::" + .' <<< "$vars"
+          (umask 077 && echo "$vars" > secrets.auto.tfvars.json)
 
       - name: Init
         run: terraform init -input=false
