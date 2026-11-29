@@ -3,7 +3,13 @@ name: Deploy
 on:
   push:
     branches: [main]
-    paths: [terraform/**, ansible/**, .github/workflows/deploy.yml, .github/workflows/reusable-terraform.yml, .github/workflows/reusable-preflight.yml]
+    paths:
+      - terraform/**
+      - ansible/**
+      - scripts/workflows/cloud-stacks.sh
+      - .github/workflows/deploy.yml
+      - .github/workflows/reusable-terraform.yml
+      - .github/workflows/reusable-preflight.yml
   workflow_dispatch:
 
 permissions:
@@ -19,7 +25,8 @@ jobs:
     uses: ./.github/workflows/reusable-terraform.yml
     with:
       command: apply
-      stacks: ${{ format('["shared/tailscale","shared/cloudflare","prod/cloudflare","prod/apps/renderverse/cloudflare",{0}"prod/{1}/{2}"]', vars.ACTIVE_CLOUD != 'contabo' && format('"prod/{0}/network",', vars.ACTIVE_CLOUD) || '', vars.ACTIVE_CLOUD, fromJSON('{"aws":"ec2","gcp":"gce","tencent":"lighthouse","contabo":"vps"}')[vars.ACTIVE_CLOUD]) }}
+      stacks: '["shared/tailscale","shared/cloudflare","prod/cloudflare","prod/apps/renderverse/cloudflare"]'
+      active_cloud: true
     secrets: inherit
 
   preflight:

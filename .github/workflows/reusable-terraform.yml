@@ -15,6 +15,10 @@ on:
         description: Join the tailnet first, for stacks whose API is only reachable there.
         type: boolean
         default: false
+      active_cloud:
+        description: Add the ACTIVE_CLOUD's network and compute stacks after stacks.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,7 +51,29 @@ env:
   TF_VAR_ops_api_db_password: ${{ secrets.OPS_API_DB_PASSWORD }}
 
 jobs:
+  stacks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      list: ${{ steps.list.outputs.stacks }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: List the stacks
+        id: list
+        env:
+          STACKS: ${{ inputs.stacks }}
+          ACTIVE_CLOUD: ${{ inputs.active_cloud && vars.ACTIVE_CLOUD || '' }}
+        run: |
+          cloud='[]'
+          if [ -n "$ACTIVE_CLOUD" ]; then cloud=$(scripts/workflows/cloud-stacks.sh "$ACTIVE_CLOUD"); fi
+          echo "stacks=$(jq -cn --argjson stacks "$STACKS" --argjson cloud "$cloud" '$stacks + $cloud')" >> "$GITHUB_OUTPUT"
+
   plan:
+    needs: stacks
     if: inputs.command == 'plan'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -55,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: ${{ fromJSON(inputs.stacks) }}
+        stack: ${{ fromJSON(needs.stacks.outputs.list) }}
 
     defaults:
       run:
@@ -98,6 +124,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
+    needs: stacks
     if: inputs.command == 'apply'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -106,7 +133,7 @@ jobs:
     strategy:
       max-parallel: 1
       matrix:
-        stack: ${{ fromJSON(inputs.stacks) }}
+        stack: ${{ fromJSON(needs.stacks.outputs.list) }}
 
     defaults:
       run:

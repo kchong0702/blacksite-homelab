@@ -29,9 +29,15 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
+      - name: Find the active cloud's compute stack
+        id: compute
+        env:
+          ACTIVE_CLOUD: ${{ vars.ACTIVE_CLOUD }}
+        run: echo "stack=$(scripts/workflows/cloud-stacks.sh "$ACTIVE_CLOUD" | jq -r '.[-1]')" >> "$GITHUB_OUTPUT"
+
       - name: Count the hosts in the active cloud
         id: hosts
-        working-directory: terraform/prod/${{ vars.ACTIVE_CLOUD }}/${{ fromJSON('{"aws":"ec2","gcp":"gce","tencent":"lighthouse","contabo":"vps"}')[vars.ACTIVE_CLOUD] }}
+        working-directory: terraform/${{ steps.compute.outputs.stack }}
         env:
           TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_APP_TERRAFORM_IO }}
           TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
