@@ -1,0 +1,6 @@
+- name: Restart the collector
+  community.docker.docker_container:
+    name: otel-collector
+    image: otel/opentelemetry-collector-contrib:{{ otel_collector_version }}
+    state: started
+    restart: true

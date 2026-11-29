@@ -80,6 +80,7 @@ jobs:
           BYTEBASE_POSTGRES_PASSWORD: ${{ secrets.BYTEBASE_POSTGRES_PASSWORD }}
           R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           OPS_DATABASE_URL: ${{ secrets.OPS_DATABASE_URL }}
+          GRAFANA_CLOUD_OTLP_TOKEN: ${{ secrets.GRAFANA_CLOUD_OTLP_TOKEN }}
 
   databases:
     needs: [preflight, configuration]

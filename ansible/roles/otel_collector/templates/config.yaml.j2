@@ -1,0 +1,92 @@
+{{ ansible_managed | comment }}
+{% set grafana_cloud = [otel_collector_grafana_cloud_endpoint, otel_collector_grafana_cloud_instance_id, otel_collector_grafana_cloud_token] | select | list | length == 3 %}
+{% set exporters = ['otlphttp/grafana_cloud'] if grafana_cloud else ['debug'] %}
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:13133
+{% if grafana_cloud %}
+  basicauth/grafana_cloud:
+    client_auth:
+      username: {{ otel_collector_grafana_cloud_instance_id | string | to_json }}
+      password: {{ otel_collector_grafana_cloud_token | to_json }}
+{% endif %}
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: {{ otel_collector_listen_address }}:4317
+      http:
+        endpoint: {{ otel_collector_listen_address }}:4318
+
+  hostmetrics:
+    root_path: /hostfs
+    collection_interval: 60s
+    scrapers:
+      cpu:
+      memory:
+      disk:
+      filesystem:
+      network:
+      load:
+
+  filelog:
+    include: [/var/lib/docker/containers/*/*-json.log]
+    include_file_path: true
+    start_at: end
+    operators:
+      - type: container
+        format: docker
+        add_metadata_from_filepath: false
+
+processors:
+  memory_limiter:
+    check_interval: 2s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+
+  resourcedetection:
+    detectors: [system, env]
+
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: {{ otel_collector_environment | to_json }}
+        action: upsert
+      - key: host.name
+        value: {{ inventory_hostname | to_json }}
+        action: upsert
+
+  batch:
+
+exporters:
+  debug:
+{% if grafana_cloud %}
+  otlphttp/grafana_cloud:
+    endpoint: {{ otel_collector_grafana_cloud_endpoint | to_json }}
+    auth:
+      authenticator: basicauth/grafana_cloud
+{% endif %}
+
+service:
+  extensions: [{{ (['health_check'] + (['basicauth/grafana_cloud'] if grafana_cloud else [])) | join(', ') }}]
+
+  telemetry:
+    metrics:
+      address: 127.0.0.1:8888
+
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, resource, batch]
+      exporters: [{{ exporters | join(', ') }}]
+
+    metrics:
+      receivers: [otlp, hostmetrics]
+      processors: [memory_limiter, resourcedetection, resource, batch]
+      exporters: [{{ exporters | join(', ') }}]
+
+    logs:
+      receivers: [otlp, filelog]
+      processors: [memory_limiter, resourcedetection, resource, batch]
+      exporters: [{{ exporters | join(', ') }}]

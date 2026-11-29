@@ -11,11 +11,8 @@ renderverse_app:
     - apps/ops-api/docker-compose.yaml
     - apps/ops-web/docker-compose.yaml
     - apps/renderverse/docker-compose.yaml
-    - infra/otel-collector/config.yaml
     - infra/seccomp/chromium.json
   services:
-    - name: otel-collector
-      health_url: http://127.0.0.1:13133/
     - name: artifact-service
       image: artifact-service
       health_url: http://127.0.0.1:8210/artifact-service/health
@@ -43,7 +40,7 @@ renderverse_app:
       command: alembic upgrade head
   env_files:
     - path: .env
-      prefixes: [COLLECTOR_, DEPLOYMENT_ENV]
+      prefixes: [OTLP_ENDPOINT]
     - path: apps/ops-api/.env
       prefixes: [OPS_API_]
     - path: apps/ezcareer-harness/.env
@@ -53,7 +50,7 @@ renderverse_app:
     - path: apps/ezbot-harness/.env
       prefixes: [EZBOT_, LAYA_, GROQ_, MISTRAL_, GOOGLE_, OPENROUTER_]
   env:
-    DEPLOYMENT_ENV: prod
+    OTLP_ENDPOINT: http://host.docker.internal:4318
     OPS_API_APP__ENV: prod
     OPS_API_APP__CORS_ORIGIN: "https://{{ ops_subdomain }}.{{ domain }}"
     OPS_API_AUTH__ENABLED: "true"

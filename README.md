@@ -9,6 +9,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 - ops-web at `ops.kelvinchong.dev` and Bytebase at `bytebase.kelvinchong.dev` are tailnet only. The DNS records are grey-cloud A records that hold the VM's tailnet IP. Caddy on the VM serves them on the tailscale0 address with DNS-01 certificates.
 - App databases live on Supabase free. Bytebase keeps its own metadata in Postgres on the VM.
 - R2 holds the `portfolio` bucket (public at `assets.kelvinchong.dev`), `uploads`, and the private `backups` bucket that receives the daily Postgres dumps.
+- One OpenTelemetry collector on the VM serves every app. Containers send OTLP to `http://host.docker.internal:4318`, and it exports their traces, metrics and logs, plus the host's metrics and every container's logs, to Grafana Cloud's free tier.
 - The VM has no inbound public ports. Tailscale SSH is the only way in.
 
 ## Who owns what
@@ -16,7 +17,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 | Tool | Owns |
 | --- | --- |
 | Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages and renderverse's Pages deploy token, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances |
-| Ansible | Anything on the VM's disk: packages, firewall, Tailscale join, Docker, Caddy, cloudflared, Bytebase, the backup timer, and each app's compose services, which `playbooks/deploy.yml` deploys |
+| Ansible | Anything on the VM's disk: packages, firewall, Tailscale join, Docker, Caddy, cloudflared, the OpenTelemetry collector, Bytebase, the backup timer, and each app's compose services, which `playbooks/deploy.yml` deploys |
 | renderverse CI | Building the app images and the SPA artifact and pushing them to GHCR. The Deploy app workflow here deploys them |
 
 ## Layout
@@ -50,7 +51,7 @@ Every apply runs in GitHub Actions. Open a pull request, read the plan in its ch
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
 | Plan | Pull requests that touch `terraform/` | `terraform plan` for `shared/tailscale`, `shared/cloudflare`, `prod/cloudflare`, `prod/apps/renderverse/cloudflare` and the active cloud's network and compute stacks, and for `prod/apps/renderverse/bytebase` once there is a host and a Bytebase service account. Each plan goes to the run summary. Skips pull requests from forks |
-| Deploy | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs, then applies `prod/apps/renderverse/bytebase`. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
+| Deploy | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs and the Grafana Cloud token, then applies `prod/apps/renderverse/bytebase`. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
 | Backup | Manual runs | Runs `playbooks/backup.yml` and fails if a dump or the upload fails |
 | Deploy app | Manual runs | Deploys an app's compose services with `playbooks/deploy.yml`, and for renderverse the SPA to Pages. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
@@ -65,6 +66,15 @@ pre-commit install
 ```
 
 Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. Each is named after its stack's path, such as `prod-aws-ec2` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io`, `TFE_TOKEN` and `TFE_ORGANIZATION` (the same token and organization, for `tfe_outputs`) and the provider variables the Deploy workflow sets for that stack, then run `terraform init` and `terraform plan` in the stack directory.
+
+### Grafana Cloud
+
+The collector exports to Grafana Cloud only once all three of these are set, and until then prints to its `debug` exporter.
+
+1. Create a Grafana Cloud stack on the free tier.
+2. In the stack's OpenTelemetry (OTLP) connection details, note the OTLP endpoint, such as `https://otlp-gateway-prod-eu-west-2.grafana.net/otlp`, and the instance ID.
+3. Create an access policy token with the `metrics:write`, `logs:write` and `traces:write` scopes, and save it as the `GRAFANA_CLOUD_OTLP_TOKEN` secret.
+4. Set `otel_collector_grafana_cloud_endpoint` and `otel_collector_grafana_cloud_instance_id` in `ansible/inventories/prod/group_vars/app_servers/otel_collector.yml`, and merge.
 
 ## GitHub repository settings
 
@@ -93,6 +103,7 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` | `TF_VAR_account_id`, `TF_VAR_zone_id`, and `R2_ACCOUNT_ID` for the backup timer | Cloudflare dashboard, the `kelvinchong.dev` zone overview |
 | `BYTEBASE_POSTGRES_PASSWORD` | Bytebase's own Postgres, through Ansible | Generate one, for example with `openssl rand -base64 32` |
 | `OPS_DATABASE_URL` | The backup timer, through Ansible | The full Supabase session pooler connection URL of the ops database |
+| `GRAFANA_CLOUD_OTLP_TOKEN` | The OpenTelemetry collector's Grafana Cloud export, through Ansible | The access policy token from [Grafana Cloud](#grafana-cloud). Empty keeps the collector on its `debug` exporter |
 | `BYTEBASE_SERVICE_ACCOUNT`, `BYTEBASE_SERVICE_KEY` | Bytebase provider | The service account from bootstrap step 9 |
 | `OPS_API_DB_USERNAME`, `OPS_API_DB_PASSWORD` | `TF_VAR_ops_api_db_username`, `TF_VAR_ops_api_db_password` | The Supabase pooler user from [add-database](docs/runbooks/add-database.md) |
 | `ANSIBLE_VAULT_PASSWORD` | Deploy app only: the playbook that uses an app's secrets | The password you encrypt each vault value with, see [Create an app's vault](#create-an-apps-vault) |

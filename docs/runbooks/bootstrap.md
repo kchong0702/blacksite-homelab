@@ -46,6 +46,7 @@ Run these steps once, in order. Save every value as the secret or variable named
 8. Open a pull request that sets `hosts = { blacksite = { size = "medium", subdomains = ["ops", "bytebase"] } }` in the active cloud's compute stack's `terraform.tfvars`, such as `terraform/prod/aws/ec2/terraform.tfvars`, check the plan and merge it. Deploy creates the VM, which joins the tailnet as `blacksite` with `tag:server` through cloud-init, or a TencentCloud Automation Tools command on Lighthouse. It then points the `ops` and `bytebase` records at the VM's tailnet IP and runs `site.yml`.
 9. Open `https://bytebase.kelvinchong.dev` over the tailnet and sign up. The first account becomes the workspace admin. Create a service account with the Workspace Admin role and save it as `BYTEBASE_SERVICE_ACCOUNT` and `BYTEBASE_SERVICE_KEY`, and set the `BYTEBASE_URL` variable.
 10. Register the ops database with [add-database](add-database.md). The pull request it opens is the first one where `databases` runs.
-11. Create the renderverse vault and deploy the app, as the README's [Deploy an app](../../README.md#deploy-an-app) section describes.
+11. Optionally, connect the OpenTelemetry collector to Grafana Cloud, as the README's [Grafana Cloud](../../README.md#grafana-cloud) section describes. Without it the collector only prints to its logs.
+12. Create the renderverse vault and deploy the app, as the README's [Deploy an app](../../README.md#deploy-an-app) section describes.
 
 To SSH in yourself, run `ssh root@blacksite` from a tailnet device. Admins use Tailscale SSH in check mode, so Tailscale asks you to approve the login in the browser.
