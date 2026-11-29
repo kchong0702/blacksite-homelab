@@ -28,21 +28,11 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
-      - name: Join the tailnet
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+      - name: Set up Ansible
+        uses: ./.github/actions/ansible
         with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:infra-ci
-
-      - name: Write the Ansible Vault password
-        env:
-          ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
-        run: |
-          if [ -n "$ANSIBLE_VAULT_PASSWORD" ]; then
-            printf '%s\n' "$ANSIBLE_VAULT_PASSWORD" > "$RUNNER_TEMP/vault-password"
-            echo "ANSIBLE_VAULT_PASSWORD_FILE=$RUNNER_TEMP/vault-password" >> "$GITHUB_ENV"
-          fi
+          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
 
       - name: Run the backup
         run: ansible-playbook playbooks/backup.yml --user root

@@ -36,8 +36,8 @@ repos:
   - repo: local
     hooks:
       - id: ansible-vault-encrypted
-        name: check that vault files are encrypted
-        entry: sh -c 'for file; do head -n 1 "$file" | grep -q "^\$ANSIBLE_VAULT;" || { echo "$file is not encrypted with ansible-vault"; exit 1; }; done' --
+        name: check that every vault value is encrypted
+        entry: scripts/check-vault.sh
         language: system
         files: (^|/)vault\.yml$
       - id: check-ai-attribution

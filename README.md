@@ -95,7 +95,7 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 | `OPS_DATABASE_URL` | The backup timer, through Ansible | The full Supabase session pooler connection URL of the ops database |
 | `BYTEBASE_SERVICE_ACCOUNT`, `BYTEBASE_SERVICE_KEY` | Bytebase provider | The service account from bootstrap step 9 |
 | `OPS_API_DB_USERNAME`, `OPS_API_DB_PASSWORD` | `TF_VAR_ops_api_db_username`, `TF_VAR_ops_api_db_password` | The Supabase pooler user from [add-database](docs/runbooks/add-database.md) |
-| `ANSIBLE_VAULT_PASSWORD` | Every playbook run in Deploy, Backup and Deploy app, once an app has a `vault.yml` | The password you gave `ansible-vault create`, see [Deploy an app](#deploy-an-app) |
+| `ANSIBLE_VAULT_PASSWORD` | Deploy app only: the playbook that uses an app's secrets | The password you encrypt each vault value with, see [Create an app's vault](#create-an-apps-vault) |
 | `GHCR_TOKEN` | Deploy app: the host's registry login before it pulls the app images, and the SPA pull | A GitHub personal access token with `read:packages`, from the account that owns the packages |
 | `CLOUDFLARE_PAGES_TOKEN` | Deploy app: `wrangler pages deploy` | The `pages_deploy_token` output of `prod/apps/renderverse/cloudflare`, bootstrap step 7 |
 
@@ -113,20 +113,22 @@ Only the active cloud's credentials are needed. Add the others when you move the
 Each app is an inventory group in `ansible/inventories/prod/hosts.yml`, described by data in `group_vars/<app>/`:
 
 - `app.yml` holds `<app>_app`: the repo, the compose files and configs to copy, each service with its image and health URL, the migrations, the `.env` files with the name prefixes each gets, and the settings that aren't secret.
-- `vault.yml` holds `<app>_secrets`, encrypted with Ansible Vault. `vault.yml.example` lists its keys.
+- `vault.yml` holds `<app>_secrets`, each value encrypted on its own with Ansible Vault. `vault.yml.example` lists its keys.
 - `caddy.yml` holds `caddy_sites_<app>`, the app's tailnet sites. The `caddy` role serves the sites of every `caddy_sites_*` variable, so a new app adds its routes here without editing a shared file.
 
 The generic `compose_app` role deploys any app, as its [README](ansible/roles/compose_app/README.md) describes. It resolves each chosen image's `main` tag to a digest, writes `<IMAGE>_IMAGE=ghcr.io/<owner>/<image>@sha256:<digest>` to the root `.env` (`OPS_API_IMAGE` for `ops-api`), and rolls back to the digests it recorded if a migration or a health check fails. The compose files read each image from that variable, such as `image: ${OPS_API_IMAGE:-ops-api:dev}`. Services that share an image, such as ops-api and ops-worker, deploy together. Deploy every service the first time, so the root `.env` holds every image.
 
 ### Create an app's vault
 
-Run this once per app from `ansible/`, then fill in the values and commit the encrypted file. Save the password as the `ANSIBLE_VAULT_PASSWORD` secret. The pre-commit hook refuses a `vault.yml` that isn't encrypted.
+Each secret is encrypted on its own, inline, rather than the whole file. Ansible decrypts a value only when a task uses it, so only Deploy app needs the vault password, and Deploy and Backup run on the same host without it. A diff also shows which secret changed.
+
+Copy `vault.yml.example` to `vault.yml`, then encrypt each value from `ansible/` with one password, and save that password as the `ANSIBLE_VAULT_PASSWORD` secret:
 
 ```
-ansible-vault create inventories/prod/group_vars/renderverse/vault.yml
+ansible-vault encrypt_string --ask-vault-pass --stdin-name OPS_API_DATABASE__URL
 ```
 
-Paste the contents of `vault.yml.example` into the editor that opens. Change a value later with `ansible-vault edit` on the same path.
+Type the value, press Ctrl-D, and paste the `OPS_API_DATABASE__URL: !vault |` block it prints over that key, indented under `renderverse_secrets`. Change a value the same way. The pre-commit hook refuses a `vault.yml` with any value that isn't encrypted.
 
 ### Run a deploy
 
