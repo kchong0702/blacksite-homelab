@@ -156,6 +156,8 @@ ansible-vault encrypt_string --ask-vault-pass --stdin-name OPS_API_DATABASE__URL
 
 Type the value, press Ctrl-D, and paste the `OPS_API_DATABASE__URL: !vault |` block it prints over that key, indented under `renderverse_secrets`. Change a value the same way. The pre-commit hook refuses a `vault.yml` with any value that isn't encrypted.
 
+renderverse also needs `AIGW_BASE_URL` set in its `app.yml`, the OpenAI-compatible gateway that serves the glm models, with `AIGW_API_KEY` in the vault. ezcareer-harness builds every agent at startup and fails without them.
+
 ### Run a deploy
 
 Each app has its own workflow, such as Deploy renderverse (`deploy-renderverse.yml`). Run it from the Actions tab and tick:
