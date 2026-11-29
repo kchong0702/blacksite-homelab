@@ -15,6 +15,7 @@ __compose_app_env: "{{ compose_app_definition.env | default({}) | combine(compos
 __compose_app_env_files: >-
   {{ compose_app_definition.env_files | rejectattr('path', 'eq', '.env') | list
   + [compose_app_definition.env_files | selectattr('path', 'eq', '.env') | first | default({'path': '.env', 'prefixes': []})] }}
+__compose_app_compose: "{{ ['docker', 'compose'] + compose_app_definition.compose_files | map('regex_replace', '^', '--file=') | list }}"
 __compose_app_state_file: "{{ compose_app_dir }}/.deployed.json"
 __compose_app_before: "{{ __compose_app_state.content | b64decode | from_json if __compose_app_state.content is defined else {} }}"
 __compose_app_pulled: >-

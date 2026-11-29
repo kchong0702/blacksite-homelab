@@ -129,6 +129,17 @@ Each app is an inventory group in `ansible/inventories/prod/hosts.yml`, describe
 
 The generic `compose_app` role deploys any app, as its [README](ansible/roles/compose_app/README.md) describes. It resolves each chosen image's `main` tag to a digest, writes `<IMAGE>_IMAGE=ghcr.io/<owner>/<image>@sha256:<digest>` to the root `.env` (`OPS_API_IMAGE` for `ops-api`), and rolls back to the digests it recorded if a migration or a health check fails. The compose files read each image from that variable, such as `image: ${OPS_API_IMAGE:-ops-api:dev}`. Services that share an image, such as ops-api and ops-worker, deploy together. Deploy every service the first time, so the root `.env` holds every image.
 
+### Host ports
+
+Every app on a host publishes its ports on `127.0.0.1` from the same port space, so each app keeps to its own range:
+
+| App | Host ports |
+| --- | --- |
+| renderverse | 5173, 5174, 8000, 8001, 8100, 8200, 8210 |
+| Next app, such as zumi | An unused range, such as 9000–9099 |
+
+Each compose file publishes a port through a `*_HOST_PORT` variable with a local default, such as `127.0.0.1:${OPS_API_HOST_PORT:-8100}:8000`. A new app sets its ports in `env` in its `app.yml`, under a prefix of the `.env` file that its compose file reads them from. The platform services take 80 and 443 (Caddy), 8080 (Bytebase), and 4317, 4318, 8888 and 13133 (the OpenTelemetry collector). Before it migrates or starts anything, `compose_app` fails if another container on the host already publishes one of the app's ports. It sees only published ports, not services on the host network such as the collector.
+
 ### Create an app's vault
 
 Each secret is encrypted on its own, inline, rather than the whole file. Ansible decrypts a value only when a task uses it, so only Deploy app needs the vault password, and Deploy and Backup run on the same host without it. A diff also shows which secret changed.
