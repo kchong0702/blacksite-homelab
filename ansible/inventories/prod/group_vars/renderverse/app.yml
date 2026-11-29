@@ -33,6 +33,12 @@ renderverse_app:
     - name: ezbot
       image: ezbot
       health_url: http://127.0.0.1:8000/health
+  pages:
+    - service: renderverse
+      artifact: renderverse-spa
+      path: dist
+      stack: prod/apps/renderverse/cloudflare
+      output: pages_project_name
   migrations:
     - service: ops-api
       command: alembic upgrade head

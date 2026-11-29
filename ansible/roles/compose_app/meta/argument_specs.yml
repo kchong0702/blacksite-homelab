@@ -50,6 +50,34 @@ argument_specs:
               health_url:
                 type: str
                 description: URL on the host that answers 200 when the service is healthy.
+          pages:
+            type: list
+            elements: dict
+            default: []
+            description: >-
+              Static sites the Deploy app workflow deploys to Cloudflare Pages, not this role. Each is chosen by its service name,
+              like a compose service.
+            options:
+              service:
+                type: str
+                required: true
+                description: Name that chooses the site in the workflow's services input.
+              artifact:
+                type: str
+                required: true
+                description: OCI artifact under ghcr.io/<owner> whose main tag holds the built site.
+              path:
+                type: str
+                required: true
+                description: Directory inside the artifact to deploy, such as dist.
+              stack:
+                type: str
+                required: true
+                description: Terraform stack under terraform/ that owns the Pages project, such as prod/apps/renderverse/cloudflare.
+              output:
+                type: str
+                required: true
+                description: Output of that stack that holds the Pages project name.
           migrations:
             type: list
             elements: dict

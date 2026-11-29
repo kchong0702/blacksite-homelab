@@ -53,7 +53,7 @@ Every apply runs in GitHub Actions. Open a pull request, read the plan in its ch
 | Plan | Pull requests that touch `terraform/` | `terraform plan` for `shared/tailscale`, `shared/cloudflare`, `prod/cloudflare`, `prod/apps/renderverse/cloudflare` and the active cloud's network and compute stacks, and for `prod/apps/renderverse/bytebase` once there is a host and a Bytebase service account. Each plan goes to the run summary. Skips pull requests from forks |
 | Deploy | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs and the Grafana Cloud token, then applies `prod/apps/renderverse/bytebase`. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
 | Backup | Manual runs | Runs `playbooks/backup.yml` and fails if a dump or the upload fails |
-| Deploy app | Manual runs | Deploys an app's compose services with `playbooks/deploy.yml`, and for renderverse the SPA to Pages. See [Deploy an app](#deploy-an-app) |
+| Deploy app | Manual runs | Deploys an app's compose services with `playbooks/deploy.yml`, and the app's Pages sites. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
 
 Plan and Deploy share `reusable-terraform.yml`, which holds the stack credentials and the plan and apply jobs, and `reusable-preflight.yml`, which counts hosts and checks for the Bytebase service account. Deploy, Backup and Deploy app run in the `production` environment, only from `main`, and never at the same time. Every action is pinned to a commit hash, and Dependabot opens a weekly pull request for action and Terraform provider updates.
@@ -80,7 +80,7 @@ The collector exports to Grafana Cloud only once all three of these are set, and
 
 Deploy, Backup and Deploy app read every value below from the repository's Settings > Secrets and variables > Actions. Secrets never enter git. A missing value doesn't stop a run from starting. The step that needs it fails instead, so check this list when you set up the repo or rotate a credential.
 
-The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not in this list. Terraform creates them in `prod/cloudflare`, and Deploy reads them from its outputs. Deploy app reads the Pages project name from `prod/apps/renderverse/cloudflare`'s outputs.
+The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not in this list. Terraform creates them in `prod/cloudflare`, and Deploy reads them from its outputs. Deploy app reads each Pages project name from the outputs of the stack that the site's `pages` entry names, such as `prod/apps/renderverse/cloudflare`.
 
 ### Variables
 
@@ -107,8 +107,8 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 | `BYTEBASE_SERVICE_ACCOUNT`, `BYTEBASE_SERVICE_KEY` | Bytebase provider | The service account from bootstrap step 9 |
 | `OPS_API_DB_USERNAME`, `OPS_API_DB_PASSWORD` | `TF_VAR_ops_api_db_username`, `TF_VAR_ops_api_db_password` | The Supabase pooler user from [add-database](docs/runbooks/add-database.md) |
 | `ANSIBLE_VAULT_PASSWORD` | Deploy app only: the playbook that uses an app's secrets | The password you encrypt each vault value with, see [Create an app's vault](#create-an-apps-vault) |
-| `GHCR_TOKEN` | Deploy app: the host's registry login before it pulls the app images, and the SPA pull | A GitHub personal access token with `read:packages`, from the account that owns the packages |
-| `CLOUDFLARE_PAGES_TOKEN` | Deploy app: `wrangler pages deploy` | The `pages_deploy_token` output of `prod/apps/renderverse/cloudflare`, bootstrap step 7 |
+| `GHCR_TOKEN` | Deploy app: the host's registry login before it pulls the app images, and the Pages site pulls | A GitHub personal access token with `read:packages`, from the account that owns the packages |
+| `CLOUDFLARE_PAGES_TOKEN` | Deploy app: `wrangler pages deploy` | The `pages_deploy_token` output of `prod/apps/renderverse/cloudflare`, bootstrap step 7. It can deploy any Pages project in the account, so every app's sites share it |
 
 Only the active cloud's credentials are needed. Add the others when you move the host.
 
@@ -123,7 +123,7 @@ Only the active cloud's credentials are needed. Add the others when you move the
 
 Each app is an inventory group in `ansible/inventories/prod/hosts.yml`, described by data in `group_vars/<app>/`:
 
-- `app.yml` holds `<app>_app`: the repo, the compose files and configs to copy, each service with its image and health URL, the migrations, the `.env` files with the name prefixes each gets, and the settings that aren't secret.
+- `app.yml` holds `<app>_app`: the repo, the compose files and configs to copy, each service with its image and health URL, the Pages sites, the migrations, the `.env` files with the name prefixes each gets, and the settings that aren't secret. Each entry in `pages` names the site's service, its OCI artifact under `ghcr.io/<owner>`, the directory in it to deploy, and the Terraform stack and output that hold its Pages project name. An app without a static site leaves `pages` out.
 - `vault.yml` holds `<app>_secrets`, each value encrypted on its own with Ansible Vault. `vault.yml.example` lists its keys.
 - `caddy.yml` holds `caddy_sites_<app>`, the app's tailnet sites. The `caddy` role serves the sites of every `caddy_sites_*` variable, so a new app adds its routes here without editing a shared file.
 
@@ -146,7 +146,7 @@ Type the value, press Ctrl-D, and paste the `OPS_API_DATABASE__URL: !vault |` bl
 Run the Deploy app workflow from the Actions tab with:
 
 - `app`: the inventory group, `renderverse` by default.
-- `services`: a comma-separated list such as `ops-api,ops-web`. Empty deploys every service. For renderverse, `renderverse` in the list, or an empty list, also deploys the SPA: the workflow resolves the `main` tag of `ghcr.io/<owner>/renderverse-spa` to a digest, pulls `dist/` with oras, runs `wrangler pages deploy`, and writes the digest to the run summary.
+- `services`: a comma-separated list such as `ops-api,ops-web`. Empty deploys every service. A Pages site's service name in the list, such as `renderverse`, or an empty list, also deploys that site: the workflow resolves the `main` tag of its artifact, such as `ghcr.io/<owner>/renderverse-spa`, to a digest, pulls it with oras, runs `wrangler pages deploy` on its directory, and writes the digest to the run summary.
 - `commit`: the full SHA of the app repo to copy the compose files and configs from. Empty takes the latest `main`.
 
 To run it by hand instead, join the tailnet as an admin and run this from `ansible/`, with a GitHub token that can read the packages:

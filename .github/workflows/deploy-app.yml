@@ -8,7 +8,7 @@ on:
         type: string
         default: renderverse
       services:
-        description: Comma-separated services to deploy, with renderverse for the Pages site. Empty deploys all of them.
+        description: Comma-separated services to deploy, including the service names of the app's Pages sites. Empty deploys all of them.
         type: string
         default: ""
       commit:
@@ -30,9 +30,6 @@ jobs:
     timeout-minutes: 30
     environment: production
 
-    outputs:
-      spa_digest: ${{ steps.spa.outputs.digest }}
-
     env:
       APP: ${{ inputs.app }}
       SERVICES: ${{ inputs.services }}
@@ -47,20 +44,17 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
-      - name: Split the Pages site from the compose services
+      - name: Split the Pages sites from the compose services
         id: services
         run: |
-          IFS=, read -ra names <<< "${SERVICES// /}"
-          compose=()
-          pages=false
-          for name in "${names[@]}"; do
-            if [ "$APP" = renderverse ] && [ "$name" = renderverse ]; then pages=true; else compose+=("$name"); fi
-          done
-          if [ ${#names[@]} -eq 0 ] && [ "$APP" = renderverse ]; then pages=true; fi
-          if [ ${#names[@]} -eq 0 ] || [ ${#compose[@]} -gt 0 ]; then vm=true; else vm=false; fi
+          names=$(jq -cn --arg services "${SERVICES// /}" '$services | split(",") | map(select(. != ""))')
+          sites=$(yq -o=json -I=0 ".${APP}_app.pages // []" "ansible/inventories/prod/group_vars/$APP/app.yml")
+          chosen=$(jq -c --argjson names "$names" 'if $names == [] then . else map(select(.service | IN($names[]))) end' <<< "$sites")
+          compose=$(jq -r --argjson sites "$sites" 'map(select(IN($sites[].service) | not)) | join(",")' <<< "$names")
+          if [ "$names" = "[]" ] || [ -n "$compose" ]; then vm=true; else vm=false; fi
           {
-            echo "compose=$(IFS=,; echo "${compose[*]}")"
-            echo "pages=$pages"
+            echo "compose=$compose"
+            echo "sites=$chosen"
             echo "vm=$vm"
           } >> "$GITHUB_OUTPUT"
 
@@ -85,34 +79,35 @@ jobs:
               '{app: $app, services: $services, commit: $commit}'
           )"
 
-      - name: Read the Pages project name from Terraform
-        if: steps.services.outputs.pages == 'true'
-        working-directory: terraform/prod/apps/renderverse/cloudflare
-        run: |
-          terraform init -input=false
-          echo "PAGES_PROJECT=$(terraform output -raw pages_project_name)" >> "$GITHUB_ENV"
-
       - name: Install ORAS
-        if: steps.services.outputs.pages == 'true'
+        if: steps.services.outputs.sites != '[]'
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
 
-      - name: Pull the SPA at the digest main points to
-        id: spa
-        if: steps.services.outputs.pages == 'true'
+      - name: Pull each Pages site at the digest main points to
+        if: steps.services.outputs.sites != '[]'
         env:
+          SITES: ${{ steps.services.outputs.sites }}
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
         run: |
-          artifact="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/renderverse-spa"
           printf '%s' "$GHCR_TOKEN" | oras login ghcr.io --username "$GITHUB_REPOSITORY_OWNER" --password-stdin
-          digest=$(oras resolve "$artifact:main")
-          oras pull "$artifact@$digest" --output spa
+          while read -r -u 3 service artifact stack output; do
+            terraform -chdir="terraform/$stack" init -input=false
+            mkdir -p "pages/$service"
+            terraform -chdir="terraform/$stack" output -raw "$output" > "pages/$service.project"
+            artifact="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$artifact"
+            digest=$(oras resolve "$artifact:main")
+            oras pull "$artifact@$digest" --output "pages/$service"
+            echo "Deployed \`$artifact@$digest\` to Pages." >> "$GITHUB_STEP_SUMMARY"
+          done 3< <(jq -r '.[] | "\(.service) \(.artifact) \(.stack) \(.output)"' <<< "$SITES")
           oras logout ghcr.io
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          echo "Deployed \`$artifact@$digest\` to Pages." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Deploy the SPA to Cloudflare Pages
-        if: steps.services.outputs.pages == 'true'
+      - name: Deploy each site to Cloudflare Pages
+        if: steps.services.outputs.sites != '[]'
         env:
+          SITES: ${{ steps.services.outputs.sites }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4.169.1 pages deploy spa/dist --project-name="$PAGES_PROJECT" --branch=main
+        run: |
+          while read -r -u 3 service path; do
+            npx --yes wrangler@4.169.1 pages deploy "pages/$service/$path" --project-name="$(cat "pages/$service.project")" --branch=main
+          done 3< <(jq -r '.[] | "\(.service) \(.path)"' <<< "$SITES")
