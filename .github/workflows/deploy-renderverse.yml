@@ -1,0 +1,86 @@
+name: Deploy renderverse
+
+on:
+  workflow_dispatch:
+    inputs:
+      all:
+        description: Every service and the site.
+        type: boolean
+        default: false
+      ops-web:
+        description: ops-web.
+        type: boolean
+        default: false
+      ops-api:
+        description: ops-api and ops-worker, which run the same image.
+        type: boolean
+        default: false
+      ezcareer-harness:
+        description: ezcareer-harness.
+        type: boolean
+        default: false
+      artifact-service:
+        description: artifact-service.
+        type: boolean
+        default: false
+      ezbot:
+        description: ezbot.
+        type: boolean
+        default: false
+      laya:
+        description: laya.
+        type: boolean
+        default: false
+      site:
+        description: The renderverse site on Cloudflare Pages.
+        type: boolean
+        default: false
+      commit:
+        description: Full commit SHA of renderverse to take the compose files from. Empty takes the latest main.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  services:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      list: ${{ steps.list.outputs.services }}
+
+    steps:
+      - name: List the ticked services
+        id: list
+        env:
+          ALL: ${{ inputs.all }}
+          TICKED: >-
+            ${{ inputs.ops-web && 'ops-web' || '' }}
+            ${{ inputs.ops-api && 'ops-api,ops-worker' || '' }}
+            ${{ inputs.ezcareer-harness && 'ezcareer-harness' || '' }}
+            ${{ inputs.artifact-service && 'artifact-service' || '' }}
+            ${{ inputs.ezbot && 'ezbot' || '' }}
+            ${{ inputs.laya && 'laya' || '' }}
+            ${{ inputs.site && 'renderverse' || '' }}
+        run: |
+          services=$(echo "$TICKED" | xargs | tr ' ' ',')
+          if [ "$ALL" = true ]; then services=""
+          elif [ -z "$services" ]; then echo "Tick at least one service, or all." >&2; exit 1
+          fi
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: services
+    uses: ./.github/workflows/reusable-deploy-app.yml
+    with:
+      app: renderverse
+      services: ${{ needs.services.outputs.list }}
+      commit: ${{ inputs.commit }}
+    secrets: inherit

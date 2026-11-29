@@ -55,7 +55,7 @@ argument_specs:
             elements: dict
             default: []
             description: >-
-              Static sites the Deploy app workflow deploys to Cloudflare Pages, not this role. Each is chosen by its service name,
+              Static sites the app deploy workflow (reusable-deploy-app.yml) deploys to Cloudflare Pages, not this role. Each is chosen by its service name,
               like a compose service.
             options:
               service:
