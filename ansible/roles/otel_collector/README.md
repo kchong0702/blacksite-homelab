@@ -16,7 +16,7 @@ The collector's own container uses Docker's `local` log driver, capped at three 
 
 ## Variables
 
-Run `ansible-doc -t role -r roles otel_collector` from `ansible/` for the full list, read from `meta/argument_specs.yml`. Set `GRAFANA_CLOUD_OTLP_TOKEN` to export to Grafana Cloud.
+Run `ansible-doc -t role -r roles otel_collector` from `ansible/` for the full list, read from `meta/argument_specs.yml`. Set `GRAFANA_CLOUD_OTLP_ENDPOINT`, `GRAFANA_CLOUD_INSTANCE_ID` and `GRAFANA_CLOUD_OTLP_TOKEN` in the environment to export to Grafana Cloud.
 
 ## Example
 
@@ -24,10 +24,7 @@ Run `ansible-doc -t role -r roles otel_collector` from `ansible/` for the full l
 - hosts: app_servers
   become: true
   roles:
-    - role: otel_collector
-      vars:
-        otel_collector_grafana_cloud_endpoint: https://otlp-gateway-prod-eu-west-2.grafana.net/otlp
-        otel_collector_grafana_cloud_instance_id: "123456"
+    - otel_collector
 ```
 
 ## Behaviour

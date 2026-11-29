@@ -4,6 +4,6 @@ otel_collector_listen_address: 172.17.0.1
 otel_collector_client_networks:
   - 172.16.0.0/12
 otel_collector_environment: prod
-otel_collector_grafana_cloud_endpoint: ""
-otel_collector_grafana_cloud_instance_id: ""
+otel_collector_grafana_cloud_endpoint: "{{ lookup('ansible.builtin.env', 'GRAFANA_CLOUD_OTLP_ENDPOINT', default='') }}"
+otel_collector_grafana_cloud_instance_id: "{{ lookup('ansible.builtin.env', 'GRAFANA_CLOUD_INSTANCE_ID', default='') }}"
 otel_collector_grafana_cloud_token: "{{ lookup('ansible.builtin.env', 'GRAFANA_CLOUD_OTLP_TOKEN', default='') }}"

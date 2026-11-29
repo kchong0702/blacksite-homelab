@@ -30,11 +30,11 @@ argument_specs:
       otel_collector_grafana_cloud_endpoint:
         type: str
         default: ""
-        description: Grafana Cloud OTLP endpoint, such as https://otlp-gateway-prod-eu-west-2.grafana.net/otlp.
+        description: Grafana Cloud OTLP endpoint, such as https://otlp-gateway-prod-eu-west-2.grafana.net/otlp. Read from GRAFANA_CLOUD_OTLP_ENDPOINT.
       otel_collector_grafana_cloud_instance_id:
         type: str
         default: ""
-        description: Grafana Cloud instance ID, the basic auth username.
+        description: Grafana Cloud instance ID, the basic auth username. Read from GRAFANA_CLOUD_INSTANCE_ID.
       otel_collector_grafana_cloud_token:
         type: str
         no_log: true

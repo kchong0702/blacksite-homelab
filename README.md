@@ -74,7 +74,7 @@ The collector exports to Grafana Cloud only once all three of these are set, and
 1. Create a Grafana Cloud stack on the free tier.
 2. In the stack's OpenTelemetry (OTLP) connection details, note the OTLP endpoint, such as `https://otlp-gateway-prod-eu-west-2.grafana.net/otlp`, and the instance ID.
 3. Create an access policy token with the `metrics:write`, `logs:write` and `traces:write` scopes, and save it as the `GRAFANA_CLOUD_OTLP_TOKEN` secret.
-4. Set `otel_collector_grafana_cloud_endpoint` and `otel_collector_grafana_cloud_instance_id` in `ansible/inventories/prod/group_vars/app_servers/otel_collector.yml`, and merge.
+4. Save the endpoint as the `GRAFANA_CLOUD_OTLP_ENDPOINT` variable and the instance ID as the `GRAFANA_CLOUD_INSTANCE_ID` variable, in the `production` environment, then run Deploy infra.
 
 ## GitHub repository settings
 
@@ -91,6 +91,8 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 | `TAILSCALE_TAILNET` | Tailnet name | Tailscale admin console, Settings > General |
 | `BYTEBASE_URL` | `https://bytebase.kelvinchong.dev` | Fixed |
 | `GCP_PROJECT_ID` | GCP project id, fed to `TF_VAR_project_id` | Bootstrap step 4. Only when `ACTIVE_CLOUD` is `gcp` |
+| `GRAFANA_CLOUD_OTLP_ENDPOINT` | The Grafana Cloud stack's OTLP endpoint, set on the `production` environment | [Grafana Cloud](#grafana-cloud). Empty keeps the collector on its `debug` exporter |
+| `GRAFANA_CLOUD_INSTANCE_ID` | The Grafana Cloud stack's instance ID, set on the `production` environment | [Grafana Cloud](#grafana-cloud) |
 
 ### Secrets
 
@@ -140,7 +142,7 @@ Every app on a host publishes its ports on `127.0.0.1` from the same port space,
 
 Each compose file publishes a port through a `*_HOST_PORT` variable with a local default, such as `127.0.0.1:${OPS_API_HOST_PORT:-8100}:8000`. A new app sets its ports in `env` in its `app.yml`, under a prefix of the `.env` file that its compose file reads them from. The platform services take 80 and 443 (Caddy), 8080 (Bytebase), and 4317, 4318, 8888 and 13133 (the OpenTelemetry collector). Before it migrates or starts anything, `compose_app` fails if another container on the host already publishes one of the app's ports. It sees only published ports, not services on the host network such as the collector.
 
-The collector's ufw rule lets in OTLP from Docker networks in `172.16.0.0/12` only. If Docker allocates an app's network from `192.168.0.0/16`, add that range to `otel_collector_client_networks` in `group_vars/app_servers/otel_collector.yml`.
+The collector's ufw rule lets in OTLP from Docker networks in `172.16.0.0/12` only. If Docker allocates an app's network from `192.168.0.0/16`, set `otel_collector_client_networks` with that range added in `group_vars/app_servers/`, such as in an `otel_collector.yml` there.
 
 ### Create an app's vault
 
