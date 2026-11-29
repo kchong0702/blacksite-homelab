@@ -17,7 +17,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 | Tool | Owns |
 | --- | --- |
 | Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages and the Pages deploy token every app shares, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances |
-| Ansible | Anything on the VM's disk: packages, firewall, Tailscale join, Docker, Caddy, cloudflared, the OpenTelemetry collector, Bytebase, the backup timer, and each app's compose services, which `playbooks/deploy.yml` deploys |
+| Ansible | Anything on the VM's disk: packages, firewall, Tailscale join, Docker, Caddy, cloudflared, the OpenTelemetry collector, Bytebase, the backup timer, and each app's compose services, which the app's `playbooks/deploy-<app>.yml` deploys |
 | renderverse CI | Building the app images and the SPA artifact and pushing them to GHCR. The Deploy renderverse workflow here deploys them |
 
 ## Layout
@@ -36,7 +36,7 @@ terraform/
 ansible/
 ├── inventories/<env>/          hosts.yml and group_vars/<group>/; each app is a group with app.yml, vault.yml and caddy.yml
 ├── roles/                      one role per concern, and compose_app, which deploys any app
-└── playbooks/                  site.yml with one play per group, backup.yml, deploy.yml (the app deploy)
+└── playbooks/                  site.yml with one play per group, backup.yml, deploy-<app>.yml (one app's deploy)
 docs/runbooks/                  bootstrap, move-host, add-database, restore-bytebase
 ```
 
@@ -53,7 +53,7 @@ Every apply runs in GitHub Actions. Open a pull request, read the plan in its ch
 | Plan infra | Pull requests that touch `terraform/` | `terraform plan` for `shared/tailscale`, `shared/cloudflare`, `prod/cloudflare`, every app's infrastructure stacks and the active cloud's network and compute stacks, and for every app's `bytebase` stack once there is a host and a Bytebase service account. `scripts/workflows/app-stacks.sh` finds the app stacks by folder: each folder under `prod/apps/<app>/` is one, and the `bytebase` ones are the database stacks. Each plan goes to the run summary. Skips pull requests from forks |
 | Deploy infra | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs and the Grafana Cloud token, then applies every app's `bytebase` stack. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
 | Backup | Manual runs | Runs `playbooks/backup.yml` and fails if a dump or the upload fails |
-| Deploy renderverse | Manual runs | One workflow per app, `deploy-<app>.yml`, with a checkbox per service and site. It calls `reusable-deploy-app.yml`, which deploys the ticked compose services with `playbooks/deploy.yml` and the ticked Pages sites. See [Deploy an app](#deploy-an-app) |
+| Deploy renderverse | Manual runs | One workflow per app, `deploy-<app>.yml`, with a checkbox per service and site. It calls `reusable-deploy-app.yml`, which deploys the ticked compose services with `playbooks/deploy-<app>.yml` and the ticked Pages sites. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
 
 Plan infra and Deploy infra share `reusable-terraform.yml`, which holds the stack credentials and the plan and apply jobs, and `reusable-preflight.yml`, which counts hosts and checks for the Bytebase service account. Deploy infra, Backup and each app's deploy workflow run in the `production` environment, only from `main`, and never at the same time. Every action is pinned to a commit hash, and Dependabot opens a monthly pull request for action and Terraform provider updates.
@@ -165,14 +165,14 @@ Each app has its own workflow, such as Deploy renderverse (`deploy-renderverse.y
 - `all`, or each service to deploy. Services that share an image deploy together, so `ops-api` also deploys ops-worker. A ticked site, such as `site` for renderverse, deploys that Pages site: the workflow resolves the `main` tag of its artifact, such as `ghcr.io/<owner>/renderverse-spa`, to a digest, pulls it with oras, runs `wrangler pages deploy` on its directory, and writes the digest to the run summary. Ticking nothing fails the run.
 - `commit`: the full SHA of the app repo to copy the compose files and configs from. Empty takes the latest `main`.
 
-A new app adds its own `deploy-<app>.yml`, a copy of `deploy-renderverse.yml` with its services as checkboxes and `app: <app>`. The shared steps live in `reusable-deploy-app.yml`.
+A new app adds its own workflow `deploy-<app>.yml`, a copy of `deploy-renderverse.yml` with its services as checkboxes and `app: <app>`, and its own playbook `playbooks/deploy-<app>.yml`, a copy of `deploy-renderverse.yml` there that passes `<app>_app` and `<app>_secrets` to `compose_app`. The shared steps live in `reusable-deploy-app.yml` and the `compose_app` role.
 
 To run it by hand instead, join the tailnet as an admin and run this from `ansible/`, with a GitHub token that can read the packages:
 
 ```
 export REGISTRY_USERNAME=<github user> REGISTRY_PASSWORD=<token with read:packages>
 ansible-galaxy collection install -r requirements.yml
-ansible-playbook playbooks/deploy.yml --user root --ask-vault-pass -e app=renderverse -e services=ops-api,ops-web
+ansible-playbook playbooks/deploy-renderverse.yml --user root --ask-vault-pass -e services=ops-api,ops-web
 ```
 
 Add `-e commit=<sha>` to take the compose files from another commit, and `-e tag=<tag>` to deploy another image tag than `main`.

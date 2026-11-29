@@ -1,13 +1,13 @@
-- name: Deploy an app's compose services
-  hosts: "{{ app }}"
+- name: Deploy renderverse's compose services
+  hosts: renderverse
   become: true
   gather_facts: false
   roles:
     - role: compose_app
       vars:
-        compose_app_name: "{{ app }}"
-        compose_app_definition: "{{ lookup('ansible.builtin.vars', app ~ '_app') }}"
-        compose_app_secrets: "{{ lookup('ansible.builtin.vars', app ~ '_secrets') }}"
+        compose_app_name: renderverse
+        compose_app_definition: "{{ renderverse_app }}"
+        compose_app_secrets: "{{ renderverse_secrets }}"
         compose_app_commit: "{{ commit | default('') }}"
         compose_app_image_tag: "{{ tag | default('main') }}"
         compose_app_services: "{{ services | default('') | split(',') | select | list }}"
