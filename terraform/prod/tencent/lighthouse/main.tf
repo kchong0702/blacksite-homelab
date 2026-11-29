@@ -1,5 +1,7 @@
-data "tfe_outputs" "network" {
-  workspace = "prod-tencent-network"
+module "network" {
+  source = "../../../modules/tencent/network"
+
+  name = "blacksite"
 }
 
 data "tencentcloud_lighthouse_bundle" "linux" {
@@ -28,7 +30,7 @@ module "compute" {
   name                 = each.key
   bundle_id            = one([for bundle in data.tencentcloud_lighthouse_bundle.linux.bundle_set : bundle.bundle_id if bundle.cpu == 2 && bundle.memory == 4 && bundle.system_disk_size == 60 && bundle.internet_max_bandwidth_out == 30])
   blueprint_id         = var.blueprint_id
-  firewall_template_id = data.tfe_outputs.network.nonsensitive_values.firewall_template_id
+  firewall_template_id = module.network.firewall_template_id
   bootstrap_script     = <<-EOT
     #!/bin/bash
     set -euo pipefail

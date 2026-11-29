@@ -1,5 +1,6 @@
-data "tfe_outputs" "network" {
-  workspace = "prod-gcp-network"
+data "google_compute_subnetwork" "blacksite" {
+  name   = "blacksite"
+  region = var.region
 }
 
 resource "tailscale_tailnet_key" "host" {
@@ -29,7 +30,7 @@ module "compute" {
   name          = each.key
   machine_type  = { small = "e2-small", medium = "e2-medium" }[each.value.size]
   zone          = var.zone
-  subnetwork_id = data.tfe_outputs.network.nonsensitive_values.subnetwork_id
+  subnetwork_id = data.google_compute_subnetwork.blacksite.id
   user_data     = module.cloud_init[each.key].rendered
 }
 

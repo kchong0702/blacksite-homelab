@@ -6,5 +6,3 @@ provider "google" {
 provider "cloudflare" {}
 
 provider "tailscale" {}
-
-provider "tfe" {}

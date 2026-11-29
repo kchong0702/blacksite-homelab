@@ -5,5 +5,3 @@ provider "aws" {
 provider "cloudflare" {}
 
 provider "tailscale" {}
-
-provider "tfe" {}

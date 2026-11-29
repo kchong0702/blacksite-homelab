@@ -14,9 +14,5 @@ terraform {
       source  = "tailscale/tailscale"
       version = "0.29.3"
     }
-    tfe = {
-      source  = "hashicorp/tfe"
-      version = "0.84.0"
-    }
   }
 }

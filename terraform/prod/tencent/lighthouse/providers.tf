@@ -5,5 +5,3 @@ provider "tencentcloud" {
 provider "cloudflare" {}
 
 provider "tailscale" {}
-
-provider "tfe" {}

@@ -29,7 +29,7 @@ terraform/
 └── prod/                       one stack per HCP workspace
     ├── aws/{network,ec2}/      one folder per cloud, one stack per service
     ├── gcp/{network,gce}/
-    ├── tencent/{network,lighthouse}/
+    ├── tencent/lighthouse/
     ├── contabo/vps/
     ├── cloudflare/             platform: R2, the tunnel, the Caddy DNS and backup tokens
     └── apps/<app>/             each app's own resources: renderverse/{cloudflare,bytebase}
@@ -42,7 +42,7 @@ docs/runbooks/                  bootstrap, move-host, add-database, restore-byte
 
 A staging environment would be a `terraform/staging/` and an `ansible/inventories/staging/` of the same shape.
 
-Only one cloud holds a host at a time. Its compute stack (`prod/aws/ec2`, `prod/gcp/gce`, `prod/tencent/lighthouse` or `prod/contabo/vps`) takes `hosts = { <name> = { size = "small" | "medium", subdomains = [...] } }`. The stack creates the VM, waits for it to join the tailnet, and points `<subdomain>.kelvinchong.dev` at its tailnet IP. It reads the cloud's network from the outputs of the network stack beside it, through the `tfe_outputs` data source. Contabo has no network stack.
+Only one cloud holds a host at a time. Its compute stack (`prod/aws/ec2`, `prod/gcp/gce`, `prod/tencent/lighthouse` or `prod/contabo/vps`) takes `hosts = { <name> = { size = "small" | "medium", subdomains = [...] } }`. The stack creates the VM, waits for it to join the tailnet, and points `<subdomain>.kelvinchong.dev` at its tailnet IP. It finds the cloud's network by name with that cloud's own provider: the `blacksite` security group in AWS's default VPC, and the `blacksite` subnet in GCP. Contabo has no network, and Tencent's Lighthouse firewall template lives in `prod/tencent/lighthouse` itself, since its provider can't look one up by name.
 
 ## How changes reach production
 
@@ -65,7 +65,7 @@ mise install
 pre-commit install
 ```
 
-Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. Each is named after its stack's path, such as `prod-aws-ec2` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io`, `TFE_TOKEN` and `TFE_ORGANIZATION` (the same token and organization, for `tfe_outputs`) and the provider variables the Deploy infra workflow sets for that stack, write an app stack's `APP_TF_VARS` entry to `secrets.auto.tfvars.json` in its directory, then run `terraform init` and `terraform plan` in the stack directory.
+Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. Each is named after its stack's path, such as `prod-aws-ec2` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io` and the provider variables the Deploy infra workflow sets for that stack, write an app stack's `APP_TF_VARS` entry to `secrets.auto.tfvars.json` in its directory, then run `terraform init` and `terraform plan` in the stack directory.
 
 ### Grafana Cloud
 
@@ -98,7 +98,7 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 
 | Name | Feeds | Where it comes from |
 | --- | --- | --- |
-| `TF_TOKEN_APP_TERRAFORM_IO` | `TF_TOKEN_app_terraform_io`, and `TFE_TOKEN` for `tfe_outputs` | An HCP Terraform user or team API token, bootstrap step 1 |
+| `TF_TOKEN_APP_TERRAFORM_IO` | `TF_TOKEN_app_terraform_io` | An HCP Terraform user or team API token, bootstrap step 1 |
 | `TAILSCALE_OAUTH_CLIENT_ID`, `TAILSCALE_OAUTH_CLIENT_SECRET` | Tailscale provider | The Terraform OAuth client, bootstrap steps 2 and 7 |
 | `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | `tailscale/github-action` | The `tag:infra-ci` OAuth client, bootstrap step 7 |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare provider | The token from bootstrap step 3 |

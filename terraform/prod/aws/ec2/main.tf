@@ -1,5 +1,10 @@
-data "tfe_outputs" "network" {
-  workspace = "prod-aws-network"
+data "aws_vpc" "default" {
+  default = true
+}
+
+data "aws_security_group" "blacksite" {
+  name   = "blacksite"
+  vpc_id = data.aws_vpc.default.id
 }
 
 resource "tailscale_tailnet_key" "host" {
@@ -28,7 +33,7 @@ module "compute" {
 
   name               = each.key
   instance_type      = { small = "t3.small", medium = "t3.medium" }[each.value.size]
-  security_group_ids = [data.tfe_outputs.network.nonsensitive_values.security_group_id]
+  security_group_ids = [data.aws_security_group.blacksite.id]
   user_data          = module.cloud_init[each.key].rendered
 }
 
