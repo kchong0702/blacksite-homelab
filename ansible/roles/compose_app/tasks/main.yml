@@ -130,53 +130,71 @@
         state: absent
       when: compose_app_registry_password | length > 0
 
-- name: Write the .env files
-  ansible.builtin.template:
-    src: env.j2
-    dest: "{{ compose_app_dir }}/{{ __compose_app_env_file.path }}"
-    mode: "0600"
-  vars:
-    __compose_app_refs: "{{ __compose_app_after }}"
-  loop: "{{ __compose_app_env_files }}"
-  loop_control:
-    loop_var: __compose_app_env_file
-    label: "{{ __compose_app_env_file.path }}"
-  no_log: true
+- name: Write the .env files and check the app's host ports
+  block:
+    - name: Write the .env files
+      ansible.builtin.template:
+        src: env.j2
+        dest: "{{ compose_app_dir }}/{{ __compose_app_env_file.path }}"
+        mode: "0600"
+      vars:
+        __compose_app_refs: "{{ __compose_app_after }}"
+      loop: "{{ __compose_app_env_files }}"
+      loop_control:
+        loop_var: __compose_app_env_file
+        label: "{{ __compose_app_env_file.path }}"
+      no_log: true
 
-- name: Read the app's Compose config
-  ansible.builtin.command:
-    argv: "{{ __compose_app_compose + ['config', '--format', 'json'] }}"
-    chdir: "{{ compose_app_dir }}"
-  register: __compose_app_config
-  changed_when: false
+    - name: Read the app's Compose config
+      ansible.builtin.command:
+        argv: "{{ __compose_app_compose + ['config', '--format', 'json'] }}"
+        chdir: "{{ compose_app_dir }}"
+      register: __compose_app_config
+      changed_when: false
 
-- name: Find the app's own containers
-  ansible.builtin.command:
-    argv: "{{ __compose_app_compose + ['ps', '--all', '--quiet', '--no-trunc'] }}"
-    chdir: "{{ compose_app_dir }}"
-  register: __compose_app_own_containers
-  changed_when: false
+    - name: Find the app's own containers
+      ansible.builtin.command:
+        argv: "{{ __compose_app_compose + ['ps', '--all', '--quiet', '--no-trunc'] }}"
+        chdir: "{{ compose_app_dir }}"
+      register: __compose_app_own_containers
+      changed_when: false
 
-- name: Find the containers on the host
-  community.docker.docker_host_info:
-    containers: true
-  register: __compose_app_host
+    - name: Find the containers on the host
+      community.docker.docker_host_info:
+        containers: true
+      register: __compose_app_host
 
-- name: Check that no other container publishes the app's host ports
-  ansible.builtin.assert:
-    that: __compose_app_clashes | length == 0
-    fail_msg: >-
-      Host ports {{ __compose_app_clashes | join(', ') }} are already published by another app's containers. Give
-      {{ compose_app_name }} other ports through its *_HOST_PORT variables.
-    quiet: true
-  vars:
-    __compose_app_ports: >-
-      {{ (__compose_app_config.stdout | from_json).services | dict2items | selectattr('key', 'in', __compose_app_targets)
-      | map(attribute='value') | map(attribute='ports', default=[]) | flatten | map(attribute='published') | map('int') | list }}
-    __compose_app_taken: >-
-      {{ __compose_app_host.containers | rejectattr('Id', 'in', __compose_app_own_containers.stdout_lines)
-      | map(attribute='Ports') | flatten | selectattr('PublicPort', 'defined') | map(attribute='PublicPort') | list }}
-    __compose_app_clashes: "{{ __compose_app_ports | intersect(__compose_app_taken) | unique | sort }}"
+    - name: Check that no other container publishes the app's host ports
+      ansible.builtin.assert:
+        that: __compose_app_clashes | length == 0
+        fail_msg: >-
+          Host ports {{ __compose_app_clashes | join(', ') }} are already published by another app's containers. Give
+          {{ compose_app_name }} other ports through its *_HOST_PORT variables.
+        quiet: true
+      vars:
+        __compose_app_ports: >-
+          {% set ports = [] %}{% for port in (__compose_app_config.stdout | from_json).services | dict2items
+          | selectattr('key', 'in', __compose_app_targets) | map(attribute='value') | map(attribute='ports', default=[]) | flatten
+          | selectattr('published', 'defined') %}{% set bounds = port.published | split('-') | map('int') | list %}{% set _ =
+          ports.extend(range(bounds | first, bounds | last + 1)) %}{% endfor %}{{ ports }}
+        __compose_app_taken: >-
+          {{ __compose_app_host.containers | rejectattr('Id', 'in', __compose_app_own_containers.stdout_lines)
+          | map(attribute='Ports') | flatten | selectattr('PublicPort', 'defined') | map(attribute='PublicPort') | list }}
+        __compose_app_clashes: "{{ __compose_app_ports | intersect(__compose_app_taken) | unique | sort }}"
+  rescue:
+    - name: Put the images each service runs back in the root .env file
+      ansible.builtin.template:
+        src: env.j2
+        dest: "{{ compose_app_dir }}/.env"
+        mode: "0600"
+      vars:
+        __compose_app_refs: "{{ __compose_app_before }}"
+        __compose_app_env_file: "{{ __compose_app_env_files | last }}"
+      no_log: true
+
+    - name: Fail the deploy
+      ansible.builtin.fail:
+        msg: "Deploying {{ compose_app_name }} failed before it changed any service: {{ ansible_failed_result.msg }}"
 
 - name: Migrate, start and check the services
   block:
