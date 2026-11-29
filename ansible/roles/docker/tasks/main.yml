@@ -4,6 +4,13 @@
     update_cache: true
     cache_valid_time: 3600
 
+- name: Rotate container logs
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: "{{ {'log-driver': 'json-file', 'log-opts': {'max-size': docker_log_max_size, 'max-file': docker_log_max_files | string}} | to_nice_json }}\n"
+    mode: "0644"
+  notify: Restart Docker
+
 - name: Start and enable Docker
   ansible.builtin.service:
     name: docker
