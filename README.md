@@ -140,6 +140,8 @@ Every app on a host publishes its ports on `127.0.0.1` from the same port space,
 
 Each compose file publishes a port through a `*_HOST_PORT` variable with a local default, such as `127.0.0.1:${OPS_API_HOST_PORT:-8100}:8000`. A new app sets its ports in `env` in its `app.yml`, under a prefix of the `.env` file that its compose file reads them from. The platform services take 80 and 443 (Caddy), 8080 (Bytebase), and 4317, 4318, 8888 and 13133 (the OpenTelemetry collector). Before it migrates or starts anything, `compose_app` fails if another container on the host already publishes one of the app's ports. It sees only published ports, not services on the host network such as the collector.
 
+The collector's ufw rule lets in OTLP from Docker networks in `172.16.0.0/12` only. If Docker allocates an app's network from `192.168.0.0/16`, add that range to `otel_collector_client_networks` in `group_vars/app_servers/otel_collector.yml`.
+
 ### Create an app's vault
 
 Each secret is encrypted on its own, inline, rather than the whole file. Ansible decrypts a value only when a task uses it, so only Deploy app needs the vault password, and Deploy and Backup run on the same host without it. A diff also shows which secret changed.

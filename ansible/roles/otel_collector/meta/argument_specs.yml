@@ -20,7 +20,9 @@ argument_specs:
         type: list
         elements: str
         default: [172.16.0.0/12]
-        description: Networks the firewall lets send OTLP to the collector. The default covers Docker's bridge and compose networks.
+        description: >-
+          Networks the firewall lets send OTLP to the collector. The default covers Docker's networks in 172.16.0.0/12. Add
+          192.168.0.0/16 if Docker allocates a network from it.
       otel_collector_environment:
         type: str
         default: prod

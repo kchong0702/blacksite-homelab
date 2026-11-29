@@ -24,10 +24,17 @@
     user: "0"
     network_mode: host
     restart_policy: always
+    log_driver: local
+    log_options:
+      max-size: 10m
+      max-file: "3"
     volumes:
       - "{{ otel_collector_dir }}/config.yaml:/etc/otelcol-contrib/config.yaml:ro"
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /:/hostfs:ro,rslave
+
+- name: Restart the collector if its config changed
+  ansible.builtin.meta: flush_handlers
 
 - name: Check the collector's health
   ansible.builtin.uri:
@@ -36,3 +43,13 @@
   until: __otel_collector_health is succeeded
   retries: 15
   delay: 2
+
+- name: Check that the collector's own container is running and not restarting
+  community.docker.docker_container_info:
+    name: otel-collector
+  register: __otel_collector_container
+  failed_when: >-
+    not __otel_collector_container.exists
+    or not __otel_collector_container.container.State.Running
+    or __otel_collector_container.container.State.Restarting
+    or __otel_collector_container.container.RestartCount > 0
