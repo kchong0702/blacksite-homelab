@@ -17,7 +17,7 @@ jobs:
     uses: ./.github/workflows/reusable-terraform.yml
     with:
       command: plan
-      stacks: ${{ format('["global/tailscale","global/cloudflare","prod/cloudflare","prod/{0}"]', vars.ACTIVE_CLOUD) }}
+      stacks: ${{ format('["shared/tailscale","shared/cloudflare","prod/cloudflare","prod/apps/renderverse/cloudflare",{0}"prod/{1}/{2}"]', vars.ACTIVE_CLOUD != 'contabo' && format('"prod/{0}/network",', vars.ACTIVE_CLOUD) || '', vars.ACTIVE_CLOUD, fromJSON('{"aws":"ec2","gcp":"gce","tencent":"lighthouse","contabo":"vps"}')[vars.ACTIVE_CLOUD]) }}
     secrets: inherit
 
   preflight:
@@ -31,6 +31,6 @@ jobs:
     uses: ./.github/workflows/reusable-terraform.yml
     with:
       command: plan
-      stacks: '["prod/bytebase"]'
+      stacks: '["prod/apps/renderverse/bytebase"]'
       tailnet: true
     secrets: inherit

@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       stacks:
-        description: JSON array of directories under terraform/environments. Applies run them in this order.
+        description: JSON array of directories under terraform. Applies run them in this order.
         type: string
         required: true
       tailnet:
@@ -22,6 +22,8 @@ permissions:
 env:
   TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_APP_TERRAFORM_IO }}
   TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
+  TFE_TOKEN: ${{ secrets.TF_TOKEN_APP_TERRAFORM_IO }}
+  TFE_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
   TF_VAR_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   TF_VAR_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -57,7 +59,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: terraform/environments/${{ matrix.stack }}
+        working-directory: terraform/${{ matrix.stack }}
 
     steps:
       - name: Checkout code
@@ -108,7 +110,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: terraform/environments/${{ matrix.stack }}
+        working-directory: terraform/${{ matrix.stack }}
 
     steps:
       - name: Checkout code

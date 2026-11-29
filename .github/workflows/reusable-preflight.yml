@@ -31,7 +31,7 @@ jobs:
 
       - name: Count the hosts in the active cloud
         id: hosts
-        working-directory: terraform/environments/prod/${{ vars.ACTIVE_CLOUD }}
+        working-directory: terraform/prod/${{ vars.ACTIVE_CLOUD }}/${{ fromJSON('{"aws":"ec2","gcp":"gce","tencent":"lighthouse","contabo":"vps"}')[vars.ACTIVE_CLOUD] }}
         env:
           TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_APP_TERRAFORM_IO }}
           TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}

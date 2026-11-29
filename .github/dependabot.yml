@@ -13,7 +13,13 @@ updates:
 
   - package-ecosystem: terraform
     directories:
-      - /terraform/environments/*/*
+      - /terraform/shared/*
+      - /terraform/prod/cloudflare
+      - /terraform/prod/aws/*
+      - /terraform/prod/gcp/*
+      - /terraform/prod/tencent/*
+      - /terraform/prod/contabo/*
+      - /terraform/prod/apps/*/*
       - /terraform/modules/*/*
     schedule:
       interval: weekly
