@@ -1,7 +1,7 @@
 # Add a database to Bytebase
 
 1. In Supabase, open Connect and copy the session pooler details. The host is `aws-0-<region>.pooler.supabase.com`, the port is `5432` and the user is `postgres.<project-ref>`.
-2. Add that user and its password to the `APP_TF_VARS` secret, under the stack that registers the database. For ops-api they are `ops_api_db_username` and `ops_api_db_password` under `prod/apps/renderverse/bytebase`, such as `{"prod/apps/renderverse/bytebase": {"ops_api_db_username": "postgres.<project-ref>", "ops_api_db_password": "…"}}`. Plan and Deploy infra write each stack's entry to its `secrets.auto.tfvars.json`.
+2. Add that user and its password to the `APP_TF_VARS` secret, under the stack that registers the database. For ops-api they are `ops_api_db_username` and `ops_api_db_password` under `prod/apps/renderverse/bytebase`, such as `{"prod/apps/renderverse/bytebase": {"ops_api_db_username": "postgres.<project-ref>", "ops_api_db_password": "…"}}`. Plan infra and Deploy infra write each stack's entry to its `secrets.auto.tfvars.json`.
 3. Open a pull request with the connection details.
    - For ops-api, create `terraform/prod/apps/renderverse/bytebase/terraform.tfvars` with `ops_api_db = { host = "<pooler host>" }`. The port, database and SSL settings have defaults.
    - For another database, add a `bytebase_instance` to `terraform/prod/apps/renderverse/bytebase/main.tf`, or to `terraform/prod/apps/<app>/bytebase/main.tf` for another app's database, with `use_ssl = true` and a matching connection variable in `variables.tf` and `terraform.tfvars`. Add its username and password as sensitive variables, and add their values to that stack's entry in `APP_TF_VARS`.

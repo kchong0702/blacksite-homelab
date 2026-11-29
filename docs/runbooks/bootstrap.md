@@ -32,7 +32,7 @@ Run these steps once, in order. Save every value as the secret or variable named
 5. Save `BYTEBASE_POSTGRES_PASSWORD`, generated with `openssl rand -base64 32`, and `OPS_DATABASE_URL`, the Supabase session pooler URL of the ops database.
 6. Protect production in the repository settings.
    - Under Environments, create `production` and limit its deployment branches to `main`.
-   - Under Branches, add a rule for `main` that requires a pull request, requires the `pre-commit` and `commits` checks to pass, and requires the branch to be up to date before merging. Plan only runs when `terraform/` changes, so it can't be a required check, but the up-to-date rule makes it plan again against the latest `main`. Read that plan before merging, and Deploy infra applies the same change.
+   - Under Branches, add a rule for `main` that requires a pull request, requires the `pre-commit` and `commits` checks to pass, and requires the branch to be up to date before merging. Plan infra only runs when `terraform/` changes, so it can't be a required check, but the up-to-date rule makes it plan again against the latest `main`. Read that plan before merging, and Deploy infra applies the same change.
 
    Then run the Deploy infra workflow from the Actions tab. It applies the tailnet policy, device approval, the Cloudflare zone settings, R2, the tunnel, Pages and the Caddy, backup and Pages deploy tokens. There is no host yet, so `configuration` and `databases` skip.
 

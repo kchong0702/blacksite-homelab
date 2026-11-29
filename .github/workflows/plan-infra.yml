@@ -1,11 +1,11 @@
-name: Plan
+name: Plan infra
 
 on:
   pull_request:
     paths:
       - terraform/**
       - scripts/workflows/*.sh
-      - .github/workflows/plan.yml
+      - .github/workflows/plan-infra.yml
       - .github/workflows/reusable-terraform.yml
       - .github/workflows/reusable-preflight.yml
 
