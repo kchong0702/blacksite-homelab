@@ -56,7 +56,7 @@ Every apply runs in GitHub Actions. Open a pull request, read the plan in its ch
 | Deploy renderverse | Manual runs | One workflow per app, `deploy-<app>.yml`, with a checkbox per service and site. It calls `reusable-deploy-app.yml`, which deploys the ticked compose services with `playbooks/deploy.yml` and the ticked Pages sites. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
 
-Plan infra and Deploy infra share `reusable-terraform.yml`, which holds the stack credentials and the plan and apply jobs, and `reusable-preflight.yml`, which counts hosts and checks for the Bytebase service account. Deploy infra, Backup and each app's deploy workflow run in the `production` environment, only from `main`, and never at the same time. Every action is pinned to a commit hash, and Dependabot opens a weekly pull request for action and Terraform provider updates.
+Plan infra and Deploy infra share `reusable-terraform.yml`, which holds the stack credentials and the plan and apply jobs, and `reusable-preflight.yml`, which counts hosts and checks for the Bytebase service account. Deploy infra, Backup and each app's deploy workflow run in the `production` environment, only from `main`, and never at the same time. Every action is pinned to a commit hash, and Dependabot opens a monthly pull request for action and Terraform provider updates.
 
 ## Setup
 
