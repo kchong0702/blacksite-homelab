@@ -1,6 +1,6 @@
 # compose_app
 
-Deploys an app's Docker Compose services by image digest. The role knows no app: each app is data, `<app>_app` in `group_vars/<app>/app.yml` and `<app>_secrets` in `group_vars/<app>/vault.yml`, which `playbooks/deploy.yml` passes in.
+Deploys an app's Docker Compose services by image digest. The role knows no app: each app is data, `<app>_app` in `group_vars/<app>/app.yml` and `<app>_secrets` in `group_vars/<app>/vault.yml`, which the app's own `playbooks/deploy-<app>.yml` passes in.
 
 For each run it:
 

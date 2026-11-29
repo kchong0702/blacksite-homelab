@@ -69,9 +69,9 @@ jobs:
           REGISTRY_USERNAME: ${{ github.repository_owner }}
           REGISTRY_PASSWORD: ${{ secrets.GHCR_TOKEN }}
         run: |
-          ansible-playbook -i inventories/prod playbooks/deploy.yml --user root --extra-vars "$(
-            jq -cn --arg app "$APP" --arg services "$COMPOSE_SERVICES" --arg commit "$COMMIT" \
-              '{app: $app, services: $services, commit: $commit}'
+          ansible-playbook -i inventories/prod "playbooks/deploy-$APP.yml" --user root --extra-vars "$(
+            jq -cn --arg services "$COMPOSE_SERVICES" --arg commit "$COMMIT" \
+              '{services: $services, commit: $commit}'
           )"
 
       - name: Install ORAS
