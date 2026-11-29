@@ -36,7 +36,7 @@ terraform/
 ansible/
 ├── inventories/<env>/          hosts.yml and group_vars/<group>/; each app is a group with app.yml, vault.yml and caddy.yml
 ├── roles/                      one role per concern, and compose_app, which deploys any app
-└── playbooks/                  site.yml with one play per group, backup.yml, deploy.yml
+└── playbooks/                  site.yml with one play per group, backup.yml, deploy.yml (the app deploy)
 docs/runbooks/                  bootstrap, move-host, add-database, restore-bytebase
 ```
 
@@ -46,12 +46,12 @@ Only one cloud holds a host at a time. Its compute stack (`prod/aws/ec2`, `prod/
 
 ## How changes reach production
 
-Every apply runs in GitHub Actions. Open a pull request, read the plan in its checks, and merge. Never run `terraform apply` or `ansible-playbook` against production from a laptop, because the next Deploy run applies `main` and reverts anything that isn't on it. State commands such as `terraform import` are the exception, and the bootstrap runbook says when to use them.
+Every apply runs in GitHub Actions. Open a pull request, read the plan in its checks, and merge. Never run `terraform apply` or `ansible-playbook` against production from a laptop, because the next Deploy infra run applies `main` and reverts anything that isn't on it. State commands such as `terraform import` are the exception, and the bootstrap runbook says when to use them.
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
 | Plan | Pull requests that touch `terraform/` | `terraform plan` for `shared/tailscale`, `shared/cloudflare`, `prod/cloudflare`, every app's infrastructure stacks and the active cloud's network and compute stacks, and for every app's `bytebase` stack once there is a host and a Bytebase service account. `scripts/workflows/app-stacks.sh` finds the app stacks by folder: each folder under `prod/apps/<app>/` is one, and the `bytebase` ones are the database stacks. Each plan goes to the run summary. Skips pull requests from forks |
-| Deploy | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs and the Grafana Cloud token, then applies every app's `bytebase` stack. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
+| Deploy infra | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs and the Grafana Cloud token, then applies every app's `bytebase` stack. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
 | Backup | Manual runs | Runs `playbooks/backup.yml` and fails if a dump or the upload fails |
 | Deploy app | Manual runs | Deploys an app's compose services with `playbooks/deploy.yml`, and the app's Pages sites. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
@@ -65,7 +65,7 @@ mise install
 pre-commit install
 ```
 
-Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. Each is named after its stack's path, such as `prod-aws-ec2` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io`, `TFE_TOKEN` and `TFE_ORGANIZATION` (the same token and organization, for `tfe_outputs`) and the provider variables the Deploy workflow sets for that stack, write an app stack's `APP_TF_VARS` entry to `secrets.auto.tfvars.json` in its directory, then run `terraform init` and `terraform plan` in the stack directory.
+Each Terraform stack runs in the HCP Terraform workspace its `backend.tf` names, in Local execution mode. Each is named after its stack's path, such as `prod-aws-ec2` for `prod/aws/ec2`. To plan from a laptop, export `TF_CLOUD_ORGANIZATION`, `TF_TOKEN_app_terraform_io`, `TFE_TOKEN` and `TFE_ORGANIZATION` (the same token and organization, for `tfe_outputs`) and the provider variables the Deploy infra workflow sets for that stack, write an app stack's `APP_TF_VARS` entry to `secrets.auto.tfvars.json` in its directory, then run `terraform init` and `terraform plan` in the stack directory.
 
 ### Grafana Cloud
 
@@ -86,7 +86,7 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 
 | Name | Value | Where it comes from |
 | --- | --- | --- |
-| `ACTIVE_CLOUD` | `aws`, `gcp`, `contabo` or `tencent` | The cloud the host runs on. Deploy and Backup skip until it is set |
+| `ACTIVE_CLOUD` | `aws`, `gcp`, `contabo` or `tencent` | The cloud the host runs on. Deploy infra and Backup skip until it is set |
 | `TF_CLOUD_ORGANIZATION` | HCP Terraform organization name | Bootstrap step 1 |
 | `TAILSCALE_TAILNET` | Tailnet name | Tailscale admin console, Settings > General |
 | `BYTEBASE_URL` | `https://bytebase.kelvinchong.dev` | Fixed |
@@ -105,7 +105,7 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 | `OPS_DATABASE_URL` | The backup timer, through Ansible | The full Supabase session pooler connection URL of the ops database |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | The OpenTelemetry collector's Grafana Cloud export, through Ansible | The access policy token from [Grafana Cloud](#grafana-cloud). Empty keeps the collector on its `debug` exporter |
 | `BYTEBASE_SERVICE_ACCOUNT`, `BYTEBASE_SERVICE_KEY` | Bytebase provider | The service account from bootstrap step 9 |
-| `APP_TF_VARS` | Each app stack's sensitive Terraform variables. Plan and Deploy write the stack's entry to `terraform/<stack>/secrets.auto.tfvars.json`, mode `0600` and git-ignored, and mask its values | JSON keyed by stack path, such as `{"prod/apps/renderverse/bytebase": {"ops_api_db_username": "…", "ops_api_db_password": "…"}}`. The ops-api user is the Supabase pooler user from [add-database](docs/runbooks/add-database.md). A stack with no entry gets `{}` |
+| `APP_TF_VARS` | Each app stack's sensitive Terraform variables. Plan and Deploy infra write the stack's entry to `terraform/<stack>/secrets.auto.tfvars.json`, mode `0600` and git-ignored, and mask its values | JSON keyed by stack path, such as `{"prod/apps/renderverse/bytebase": {"ops_api_db_username": "…", "ops_api_db_password": "…"}}`. The ops-api user is the Supabase pooler user from [add-database](docs/runbooks/add-database.md). A stack with no entry gets `{}` |
 | `ANSIBLE_VAULT_PASSWORD` | Deploy app only: the playbook that uses an app's secrets | The password you encrypt each vault value with, see [Create an app's vault](#create-an-apps-vault) |
 | `GHCR_TOKEN` | Deploy app: the host's registry login before it pulls the app images, and the Pages site pulls | A GitHub personal access token with `read:packages`, from the account that owns the packages |
 | `CLOUDFLARE_PAGES_TOKEN` | Deploy app: `wrangler pages deploy` | The `pages_deploy_token` output of `prod/cloudflare`, bootstrap step 7. It can deploy any Pages project in the account, so every app's sites share it |

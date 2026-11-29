@@ -1,4 +1,4 @@
-name: Deploy
+name: Deploy infra
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
       - terraform/**
       - ansible/**
       - scripts/workflows/*.sh
-      - .github/workflows/deploy.yml
+      - .github/workflows/deploy-infra.yml
       - .github/workflows/reusable-terraform.yml
       - .github/workflows/reusable-preflight.yml
   workflow_dispatch:
