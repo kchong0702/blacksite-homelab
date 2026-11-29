@@ -37,7 +37,7 @@ repos:
     hooks:
       - id: ansible-vault-encrypted
         name: check that every vault value is encrypted
-        entry: scripts/check-vault.sh
+        entry: scripts/hooks/check-vault.sh
         language: system
         files: (^|/)vault\.yml$
       - id: check-ai-attribution
