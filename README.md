@@ -16,7 +16,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 
 | Tool | Owns |
 | --- | --- |
-| Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages and renderverse's Pages deploy token, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances |
+| Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages and the Pages deploy token every app shares, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances |
 | Ansible | Anything on the VM's disk: packages, firewall, Tailscale join, Docker, Caddy, cloudflared, the OpenTelemetry collector, Bytebase, the backup timer, and each app's compose services, which `playbooks/deploy.yml` deploys |
 | renderverse CI | Building the app images and the SPA artifact and pushing them to GHCR. The Deploy app workflow here deploys them |
 
@@ -50,8 +50,8 @@ Every apply runs in GitHub Actions. Open a pull request, read the plan in its ch
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| Plan | Pull requests that touch `terraform/` | `terraform plan` for `shared/tailscale`, `shared/cloudflare`, `prod/cloudflare`, `prod/apps/renderverse/cloudflare` and the active cloud's network and compute stacks, and for `prod/apps/renderverse/bytebase` once there is a host and a Bytebase service account. Each plan goes to the run summary. Skips pull requests from forks |
-| Deploy | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs and the Grafana Cloud token, then applies `prod/apps/renderverse/bytebase`. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
+| Plan | Pull requests that touch `terraform/` | `terraform plan` for `shared/tailscale`, `shared/cloudflare`, `prod/cloudflare`, every app's infrastructure stacks and the active cloud's network and compute stacks, and for every app's `bytebase` stack once there is a host and a Bytebase service account. `scripts/workflows/app-stacks.sh` finds the app stacks by folder: each folder under `prod/apps/<app>/` is one, and the `bytebase` ones are the database stacks. Each plan goes to the run summary. Skips pull requests from forks |
+| Deploy | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs and the Grafana Cloud token, then applies every app's `bytebase` stack. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
 | Backup | Manual runs | Runs `playbooks/backup.yml` and fails if a dump or the upload fails |
 | Deploy app | Manual runs | Deploys an app's compose services with `playbooks/deploy.yml`, and the app's Pages sites. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
