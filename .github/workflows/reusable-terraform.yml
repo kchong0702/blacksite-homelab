@@ -8,11 +8,19 @@ on:
         type: string
         required: true
       stacks:
-        description: JSON array of directories under terraform/environments. Applies run them in this order.
+        description: JSON array of directories under terraform. Applies run them in this order.
         type: string
         required: true
       tailnet:
         description: Join the tailnet first, for stacks whose API is only reachable there.
+        type: boolean
+        default: false
+      apps:
+        description: Add every app's stacks of this kind, infrastructure or databases (each app's bytebase stack).
+        type: string
+        default: ""
+      active_cloud:
+        description: Add the ACTIVE_CLOUD's network and compute stacks after stacks.
         type: boolean
         default: false
 
@@ -41,23 +49,46 @@ env:
   BYTEBASE_URL: ${{ vars.BYTEBASE_URL }}
   BYTEBASE_SERVICE_ACCOUNT: ${{ secrets.BYTEBASE_SERVICE_ACCOUNT }}
   BYTEBASE_SERVICE_KEY: ${{ secrets.BYTEBASE_SERVICE_KEY }}
-  TF_VAR_ops_api_db_username: ${{ secrets.OPS_API_DB_USERNAME }}
-  TF_VAR_ops_api_db_password: ${{ secrets.OPS_API_DB_PASSWORD }}
 
 jobs:
+  stacks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      list: ${{ steps.list.outputs.stacks }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: List the stacks
+        id: list
+        env:
+          STACKS: ${{ inputs.stacks }}
+          APPS: ${{ inputs.apps }}
+          ACTIVE_CLOUD: ${{ inputs.active_cloud && vars.ACTIVE_CLOUD || '' }}
+        run: |
+          apps='[]'
+          cloud='[]'
+          if [ -n "$APPS" ]; then apps=$(scripts/workflows/app-stacks.sh "$APPS"); fi
+          if [ -n "$ACTIVE_CLOUD" ]; then cloud=$(scripts/workflows/cloud-stacks.sh "$ACTIVE_CLOUD"); fi
+          echo "stacks=$(jq -cn --argjson s "$STACKS" --argjson a "$apps" --argjson c "$cloud" '$s + $a + $c')" >> "$GITHUB_OUTPUT"
+
   plan:
-    if: inputs.command == 'plan'
+    needs: stacks
+    if: inputs.command == 'plan' && needs.stacks.outputs.list != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        stack: ${{ fromJSON(inputs.stacks) }}
+        stack: ${{ fromJSON(needs.stacks.outputs.list) }}
 
     defaults:
       run:
-        working-directory: terraform/environments/${{ matrix.stack }}
+        working-directory: terraform/${{ matrix.stack }}
 
     steps:
       - name: Checkout code
@@ -77,6 +108,15 @@ jobs:
       - name: Mask the GCP project id
         if: env.TF_VAR_project_id != ''
         run: echo "::add-mask::$TF_VAR_project_id"
+
+      - name: Write the stack's secret variables
+        env:
+          APP_TF_VARS: ${{ secrets.APP_TF_VARS }}
+          STACK: ${{ matrix.stack }}
+        run: |
+          vars=$(jq -c --arg stack "$STACK" '.[$stack] // {}' <<< "${APP_TF_VARS:-null}")
+          jq -r '.. | strings | split("\n")[] | select(. != "") | "::add-mask::" + .' <<< "$vars"
+          (umask 077 && echo "$vars" > secrets.auto.tfvars.json)
 
       - name: Init
         run: terraform init -input=false
@@ -96,7 +136,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
-    if: inputs.command == 'apply'
+    needs: stacks
+    if: inputs.command == 'apply' && needs.stacks.outputs.list != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -104,11 +145,11 @@ jobs:
     strategy:
       max-parallel: 1
       matrix:
-        stack: ${{ fromJSON(inputs.stacks) }}
+        stack: ${{ fromJSON(needs.stacks.outputs.list) }}
 
     defaults:
       run:
-        working-directory: terraform/environments/${{ matrix.stack }}
+        working-directory: terraform/${{ matrix.stack }}
 
     steps:
       - name: Checkout code
@@ -128,6 +169,15 @@ jobs:
       - name: Mask the GCP project id
         if: env.TF_VAR_project_id != ''
         run: echo "::add-mask::$TF_VAR_project_id"
+
+      - name: Write the stack's secret variables
+        env:
+          APP_TF_VARS: ${{ secrets.APP_TF_VARS }}
+          STACK: ${{ matrix.stack }}
+        run: |
+          vars=$(jq -c --arg stack "$STACK" '.[$stack] // {}' <<< "${APP_TF_VARS:-null}")
+          jq -r '.. | strings | split("\n")[] | select(. != "") | "::add-mask::" + .' <<< "$vars"
+          (umask 077 && echo "$vars" > secrets.auto.tfvars.json)
 
       - name: Init
         run: terraform init -input=false

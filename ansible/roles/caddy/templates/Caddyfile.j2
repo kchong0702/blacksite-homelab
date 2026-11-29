@@ -2,7 +2,7 @@
 {
 	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 }
-{% for site in caddy_sites %}
+{% for site in caddy_sites + query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^caddy_sites_.+')) | flatten(levels=1) %}
 
 {{ site.host }} {
 	bind {{ ansible_facts['tailscale0']['ipv4']['address'] }}

@@ -1,0 +1,43 @@
+argument_specs:
+  main:
+    short_description: Run an OpenTelemetry collector for every app on the host and export to Grafana Cloud.
+    options:
+      otel_collector_version:
+        type: str
+        default: 0.114.0
+        description: otel/opentelemetry-collector-contrib image tag.
+      otel_collector_dir:
+        type: path
+        default: /opt/otel-collector
+        description: Directory for the collector's config.
+      otel_collector_listen_address:
+        type: str
+        default: 172.17.0.1
+        description: >-
+          Address the OTLP receivers bind to. The default is the Docker bridge gateway, which containers reach as
+          host.docker.internal through host-gateway.
+      otel_collector_client_networks:
+        type: list
+        elements: str
+        default: [172.16.0.0/12]
+        description: >-
+          Networks the firewall lets send OTLP to the collector. The default covers Docker's networks in 172.16.0.0/12. Add
+          192.168.0.0/16 if Docker allocates a network from it.
+      otel_collector_environment:
+        type: str
+        default: prod
+        description: Value of the deployment.environment resource attribute.
+      otel_collector_grafana_cloud_endpoint:
+        type: str
+        default: ""
+        description: Grafana Cloud OTLP endpoint, such as https://otlp-gateway-prod-eu-west-2.grafana.net/otlp. Read from GRAFANA_CLOUD_OTLP_ENDPOINT.
+      otel_collector_grafana_cloud_instance_id:
+        type: str
+        default: ""
+        description: Grafana Cloud instance ID, the basic auth username. Read from GRAFANA_CLOUD_INSTANCE_ID.
+      otel_collector_grafana_cloud_token:
+        type: str
+        no_log: true
+        description: >-
+          Grafana Cloud access policy token, the basic auth password. Read from GRAFANA_CLOUD_OTLP_TOKEN. If it, the endpoint or
+          the instance ID is empty, the collector exports only to its debug exporter.

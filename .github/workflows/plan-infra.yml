@@ -1,0 +1,44 @@
+name: Plan infra
+
+on:
+  pull_request:
+    paths:
+      - terraform/**
+      - scripts/workflows/*.sh
+      - .github/workflows/plan-infra.yml
+      - .github/workflows/reusable-terraform.yml
+      - .github/workflows/reusable-preflight.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  infrastructure:
+    if: vars.ACTIVE_CLOUD != '' && github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/reusable-terraform.yml
+    with:
+      command: plan
+      stacks: '["shared/tailscale","shared/cloudflare","prod/cloudflare"]'
+      apps: infrastructure
+      active_cloud: true
+    secrets: inherit
+
+  preflight:
+    if: vars.ACTIVE_CLOUD != '' && github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/reusable-preflight.yml
+    secrets: inherit
+
+  databases:
+    needs: preflight
+    if: needs.preflight.outputs.hosts != '0' && needs.preflight.outputs.bytebase_ready == 'true'
+    uses: ./.github/workflows/reusable-terraform.yml
+    with:
+      command: plan
+      stacks: '[]'
+      apps: databases
+      tailnet: true
+    secrets: inherit

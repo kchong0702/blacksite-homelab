@@ -1,0 +1,3 @@
+caddy_sites:
+  - host: "{{ bytebase_subdomain }}.{{ domain }}"
+    upstream: 127.0.0.1:8080

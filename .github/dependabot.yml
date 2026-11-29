@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     commit-message:
       prefix: chore(ci)
     groups:
@@ -13,10 +13,16 @@ updates:
 
   - package-ecosystem: terraform
     directories:
-      - /terraform/environments/*/*
+      - /terraform/shared/*
+      - /terraform/prod/cloudflare
+      - /terraform/prod/aws/*
+      - /terraform/prod/gcp/*
+      - /terraform/prod/tencent/*
+      - /terraform/prod/contabo/*
+      - /terraform/prod/apps/*/*
       - /terraform/modules/*/*
     schedule:
-      interval: weekly
+      interval: monthly
     commit-message:
       prefix: chore(terraform)
     groups:

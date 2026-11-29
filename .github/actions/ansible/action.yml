@@ -1,0 +1,38 @@
+name: Set up Ansible
+description: Join the tailnet, install the Ansible collections, and write the vault password when one is given.
+
+inputs:
+  ts-oauth-client-id:
+    description: Tailscale OAuth client ID.
+    required: true
+  ts-oauth-secret:
+    description: Tailscale OAuth client secret.
+    required: true
+  vault-password:
+    description: Ansible Vault password, for playbooks that use an app's secrets.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Join the tailnet
+      uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+      with:
+        oauth-client-id: ${{ inputs.ts-oauth-client-id }}
+        oauth-secret: ${{ inputs.ts-oauth-secret }}
+        tags: tag:infra-ci
+
+    - name: Install collections
+      shell: bash
+      working-directory: ansible
+      run: ansible-galaxy collection install -r requirements.yml
+
+    - name: Write the Ansible Vault password
+      if: inputs.vault-password != ''
+      shell: bash
+      env:
+        VAULT_PASSWORD: ${{ inputs.vault-password }}
+      run: |
+        printf '%s\n' "$VAULT_PASSWORD" > "$RUNNER_TEMP/vault-password"
+        echo "ANSIBLE_VAULT_PASSWORD_FILE=$RUNNER_TEMP/vault-password" >> "$GITHUB_ENV"
