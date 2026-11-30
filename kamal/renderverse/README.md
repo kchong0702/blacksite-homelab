@@ -39,7 +39,7 @@ Each role with an HTTP health check sets the same Docker health check the compos
 
 ## Deploy by hand
 
-Join the tailnet as an admin, then from the repo root:
+Join the tailnet as an admin and run `ssh deploy@blacksite` once, to pass Tailscale's check (Kamal hides its prompt). Then from the repo root:
 
 ```
 export DEPLOY_HOST=blacksite KAMAL_REGISTRY_USERNAME=<github user> KAMAL_REGISTRY_PASSWORD=<token with read:packages>

@@ -67,7 +67,6 @@ jobs:
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
 
       - name: Find the commit to deploy each Kamal service at
-        id: versions
         if: steps.services.outputs.kamal != ''
         env:
           KAMAL_SERVICES: ${{ steps.services.outputs.kamal }}
