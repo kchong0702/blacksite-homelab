@@ -1,0 +1,118 @@
+name: Apply infra
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    ${{ github.event.issue.pull_request && github.event.comment.body == '/apply'
+    && github.event.comment.author_association == 'OWNER' && 'terraform-apply' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  pull-request:
+    if: >-
+      github.event.issue.pull_request && github.event.comment.body == '/apply'
+      && github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      statuses: read
+
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      stacks: ${{ steps.check.outputs.stacks }}
+
+    steps:
+      - name: Check the pull request and find its planned stacks
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          read -r cross state base sha <<< "$(gh pr view "$PR" --json isCrossRepository,state,baseRefName,headRefOid \
+            --jq '"\(.isCrossRepository) \(.state) \(.baseRefName) \(.headRefOid)"')"
+          [ "$cross" = false ] || { echo "::error::Refusing to apply a pull request from a fork."; exit 1; }
+          [ "$state" = OPEN ] || { echo "::error::The pull request is $state, not open."; exit 1; }
+          [ "$base" = "$DEFAULT_BRANCH" ] || { echo "::error::The pull request targets $base, not $DEFAULT_BRANCH."; exit 1; }
+          behind=$(gh api "repos/$GH_REPO/compare/$DEFAULT_BRANCH...$sha" --jq .behind_by)
+          [ "$behind" = 0 ] || { echo "::error::The pull request is $behind commits behind $DEFAULT_BRANCH. Rebase it first."; exit 1; }
+          read -r status url <<< "$(gh api "repos/$GH_REPO/commits/$sha/status" \
+            --jq '[.statuses[] | select(.context == "terraform/apply")][0] | "\(.state) \(.target_url)"')"
+          [ "$status" = pending ] || { echo "::error::terraform/apply is $status at $sha, not pending, so it has no plans to apply."; exit 1; }
+          gh run download "${url##*/}" --name terraform-stacks --dir "$RUNNER_TEMP"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "stacks=$(jq -c . "$RUNNER_TEMP/stacks.json")" >> "$GITHUB_OUTPUT"
+
+  apply:
+    needs: pull-request
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/reusable-terraform.yml
+    with:
+      command: apply
+      stacks: ${{ needs.pull-request.outputs.stacks }}
+      ref: ${{ needs.pull-request.outputs.sha }}
+      pr: ${{ github.event.issue.number }}
+    secrets: inherit
+
+  report:
+    needs: [pull-request, apply]
+    if: always() && needs.pull-request.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      statuses: write
+
+    steps:
+      - name: Report on the pull request and merge it once applied
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          SHA: ${{ needs.pull-request.outputs.sha }}
+          STACKS: ${{ needs.pull-request.outputs.stacks }}
+          CHECKED: ${{ needs.pull-request.result }}
+          RESULT: ${{ needs.apply.result }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$CHECKED" != success ]; then
+            gh pr comment "$PR" --body "\`/apply\` was refused. [Log]($RUN_URL)"
+            exit 0
+          fi
+          if [ "$RESULT" != success ]; then
+            gh api "repos/$GH_REPO/statuses/$SHA" -f state=failure -f context=terraform/apply \
+              -f description="The apply failed." -f target_url="$RUN_URL" > /dev/null
+            gh pr comment "$PR" --body "\`/apply\` failed, so nothing was merged. [Log]($RUN_URL)"
+            exit 0
+          fi
+          gh api "repos/$GH_REPO/statuses/$SHA" -f state=success -f context=terraform/apply \
+            -f description="Applied." -f target_url="$RUN_URL" > /dev/null
+          applied="Applied $(jq -r 'map("`" + . + "`") | join(", ")' <<< "$STACKS") at $SHA."
+          if gh pr merge "$PR" --squash --match-head-commit "$SHA" --subject "$(gh pr view "$PR" --json title --jq .title)"; then
+            gh workflow run deploy-infra.yml --ref "$DEFAULT_BRANCH"
+            gh pr comment "$PR" --body "$applied Merged, and started Deploy infra. [Log]($RUN_URL)"
+          elif [ "$(gh pr view "$PR" --json headRefOid --jq .headRefOid)" != "$SHA" ]; then
+            changed="The pull request changed after it was planned, so it wasn't merged. Read the new head's plans and comment \`/apply\` again."
+            gh pr comment "$PR" --body "$applied $changed [Log]($RUN_URL)"
+          else
+            gh pr comment "$PR" --body "$applied The merge failed, so merge it by hand. [Log]($RUN_URL)"
+          fi
