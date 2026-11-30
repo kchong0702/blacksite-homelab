@@ -13,7 +13,7 @@ servers:
       health-interval: 30s
       health-timeout: 10s
       health-retries: 3
-      health-start-period: 60s
+      health-start-period: 180s
       health-start-interval: 5s
     labels:
       autoheal: "true"
@@ -30,7 +30,7 @@ ssh:
 builder:
   arch: amd64
 
-deploy_timeout: 60
+deploy_timeout: 180
 
 proxy:
   host: ezcareer-harness.internal
