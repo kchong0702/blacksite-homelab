@@ -1,4 +1,6 @@
 data "google_compute_subnetwork" "blacksite" {
+  count = length(var.hosts) > 0 ? 1 : 0
+
   name   = "blacksite"
   region = var.region
 }
@@ -30,7 +32,7 @@ module "compute" {
   name          = each.key
   machine_type  = { small = "e2-small", medium = "e2-medium" }[each.value.size]
   zone          = var.zone
-  subnetwork_id = data.google_compute_subnetwork.blacksite.id
+  subnetwork_id = data.google_compute_subnetwork.blacksite[0].id
   user_data     = module.cloud_init[each.key].rendered
 }
 
