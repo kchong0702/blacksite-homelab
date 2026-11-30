@@ -55,7 +55,7 @@ proxy:
 env:
   clear:
     EZBOT_APP__ENV: prod
-    EZBOT_APP__CORS_ORIGIN: https://kelvinchong.dev
+    EZBOT_APP__CORS_ORIGIN: '["https://kelvinchong.dev"]'
     EZBOT_OBSERVABILITY__LOG_FORMAT: json
     EZBOT_OBSERVABILITY__OTLP_ENDPOINT: http://host.docker.internal:4318
     EZBOT_SESSION__COOKIE_SECURE: "true"
