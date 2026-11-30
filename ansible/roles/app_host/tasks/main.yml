@@ -5,6 +5,25 @@
     append: true
     shell: /bin/bash
 
+- name: Authorize the deploy key
+  when: app_host_authorized_key | length > 0
+  block:
+    - name: Create the deploy user's SSH directory
+      ansible.builtin.file:
+        path: "/home/{{ app_host_user }}/.ssh"
+        state: directory
+        owner: "{{ app_host_user }}"
+        group: "{{ app_host_user }}"
+        mode: "0700"
+
+    - name: Write the deploy user's authorized key
+      ansible.builtin.copy:
+        dest: "/home/{{ app_host_user }}/.ssh/authorized_keys"
+        content: "{{ app_host_authorized_key }}\n"
+        owner: "{{ app_host_user }}"
+        group: "{{ app_host_user }}"
+        mode: "0600"
+
 - name: Create the app directory
   ansible.builtin.file:
     path: "{{ app_host_dir }}"
