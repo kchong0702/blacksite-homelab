@@ -80,6 +80,7 @@ jobs:
     if: inputs.command == 'plan' && needs.stacks.outputs.list != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: production-plan
 
     strategy:
       fail-fast: false
@@ -122,7 +123,7 @@ jobs:
         run: terraform init -input=false
 
       - name: Plan
-        run: terraform plan -input=false -lock-timeout=10m -no-color -out=tfplan
+        run: terraform plan -input=false -lock=false -no-color -out=tfplan
 
       - name: Add the plan to the run summary
         env:
