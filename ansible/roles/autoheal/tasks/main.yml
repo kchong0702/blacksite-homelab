@@ -1,0 +1,9 @@
+- name: Start autoheal
+  community.docker.docker_container:
+    name: autoheal
+    image: willfarrell/autoheal:{{ autoheal_version }}
+    restart_policy: always
+    env:
+      AUTOHEAL_CONTAINER_LABEL: "{{ autoheal_container_label }}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

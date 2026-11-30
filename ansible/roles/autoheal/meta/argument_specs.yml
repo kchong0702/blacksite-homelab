@@ -1,0 +1,12 @@
+argument_specs:
+  main:
+    short_description: Restart every container that Docker reports unhealthy and that carries the autoheal label.
+    options:
+      autoheal_version:
+        type: str
+        default: 1.2.0
+        description: willfarrell/autoheal image tag.
+      autoheal_container_label:
+        type: str
+        default: autoheal
+        description: Label a container sets to true to be watched.
