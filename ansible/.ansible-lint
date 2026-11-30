@@ -1,5 +1,3 @@
 profile: production
 exclude_paths:
   - .ansible/
-extra_vars:
-  app: renderverse
