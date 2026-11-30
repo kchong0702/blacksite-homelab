@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if kamal server exec -c ops-api.yml -q "test -f .kamal/apps/ops-api/env/roles/web.env"; then
+  kamal app exec -c ops-api.yml --roles=web --version="$KAMAL_VERSION" "alembic upgrade head"
+else
+  echo "ops-api has never booted under Kamal on $KAMAL_HOSTS, so it has no env file to migrate with. Skipping migrations."
+fi

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if kamal server exec -c ezcareer-harness.yml -q "test -f .kamal/apps/ezcareer-harness/env/roles/web.env"; then
+  kamal app exec -c ezcareer-harness.yml --roles=web --version="$KAMAL_VERSION" "alembic upgrade head"
+else
+  echo "ezcareer-harness has never booted under Kamal on $KAMAL_HOSTS, so it has no env file to migrate with. Skipping migrations."
+fi

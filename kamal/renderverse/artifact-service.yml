@@ -1,0 +1,63 @@
+service: artifact-service
+image: kchong0702/artifact-service
+
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("DEPLOY_HOST") %>
+    options:
+      memory: 1536m
+      security-opt: seccomp=/srv/renderverse/seccomp/chromium.json
+      add-host: host.docker.internal:host-gateway
+      health-cmd: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/artifact-service/health', timeout=5)"
+      health-interval: 30s
+      health-timeout: 10s
+      health-retries: 3
+      health-start-period: 60s
+      health-start-interval: 5s
+    labels:
+      autoheal: "true"
+
+registry:
+  server: ghcr.io
+  username: <%= ENV.fetch("KAMAL_REGISTRY_USERNAME") %>
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+ssh:
+  user: deploy
+
+builder:
+  arch: amd64
+
+deploy_timeout: 60
+
+proxy:
+  host: artifact-service.internal
+  app_port: 8000
+  healthcheck:
+    path: /artifact-service/health
+  response_timeout: 300
+  run:
+    http_port: 8090
+    https_port: 8443
+    bind_ips:
+      - 127.0.0.1
+    options:
+      network-alias:
+        - ops-web.internal
+        - ops-api.internal
+        - ezcareer-harness.internal
+        - artifact-service.internal
+        - ezbot.internal
+        - ezbot-laya.internal
+
+env:
+  clear:
+    ARTIFACT_SERVICE_APP__ENV: prod
+    ARTIFACT_SERVICE_OBSERVABILITY__LOG_FORMAT: json
+    ARTIFACT_SERVICE_OBSERVABILITY__TRACING_ENABLED: "true"
+    ARTIFACT_SERVICE_OBSERVABILITY__METRICS_ENABLED: "true"
+    ARTIFACT_SERVICE_OBSERVABILITY__OTLP_ENDPOINT: http://host.docker.internal:4318
+  secret:
+    - ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS
