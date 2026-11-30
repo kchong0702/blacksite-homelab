@@ -8,21 +8,21 @@ on:
         type: string
         required: true
       stacks:
-        description: JSON array of directories under terraform. Applies run them in this order.
+        description: JSON array of directories under terraform. Applies run them in this order and stop at the first failure.
         type: string
         required: true
-      tailnet:
-        description: Join the tailnet first, for stacks whose API is only reachable there.
-        type: boolean
-        default: false
-      apps:
-        description: Add every app's stacks of this kind, infrastructure or databases (each app's bytebase stack).
+      ref:
+        description: Commit to check out, the pull request's head.
         type: string
-        default: ""
-      active_cloud:
-        description: Add the ACTIVE_CLOUD's network and compute stacks after stacks.
-        type: boolean
-        default: false
+        required: true
+      pr:
+        description: Pull request number, which names each stack's plan artifact.
+        type: number
+        required: true
+    outputs:
+      changes:
+        description: true when a plan has changes, empty otherwise.
+        value: ${{ jobs.plan.outputs.changes }}
 
 permissions:
   contents: read
@@ -51,41 +51,25 @@ env:
   BYTEBASE_SERVICE_KEY: ${{ secrets.BYTEBASE_SERVICE_KEY }}
 
 jobs:
-  stacks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    outputs:
-      list: ${{ steps.list.outputs.stacks }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: List the stacks
-        id: list
-        env:
-          STACKS: ${{ inputs.stacks }}
-          APPS: ${{ inputs.apps }}
-          ACTIVE_CLOUD: ${{ inputs.active_cloud && vars.ACTIVE_CLOUD || '' }}
-        run: |
-          apps='[]'
-          cloud='[]'
-          if [ -n "$APPS" ]; then apps=$(scripts/workflows/app-stacks.sh "$APPS"); fi
-          if [ -n "$ACTIVE_CLOUD" ]; then cloud=$(scripts/workflows/cloud-stacks.sh "$ACTIVE_CLOUD"); fi
-          echo "stacks=$(jq -cn --argjson s "$STACKS" --argjson a "$apps" --argjson c "$cloud" '$s + $a + $c')" >> "$GITHUB_OUTPUT"
-
   plan:
-    needs: stacks
-    if: inputs.command == 'plan' && needs.stacks.outputs.list != '[]'
+    if: inputs.command == 'plan'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production-plan
 
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      pull-requests: read
+
+    outputs:
+      changes: ${{ steps.plan.outputs.exitcode == '2' || '' }}
+
     strategy:
       fail-fast: false
       matrix:
-        stack: ${{ fromJSON(needs.stacks.outputs.list) }}
+        stack: ${{ fromJSON(inputs.stacks) }}
 
     defaults:
       run:
@@ -94,12 +78,20 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Check for the plan passphrase
+        env:
+          TF_PLAN_PASSPHRASE: ${{ secrets.TF_PLAN_PASSPHRASE }}
+        run: |
+          [ -n "$TF_PLAN_PASSPHRASE" ] || { echo "::error::TF_PLAN_PASSPHRASE is unset, so the plan would be stored unencrypted."; exit 1; }
 
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
       - name: Join the tailnet
-        if: inputs.tailnet
+        if: endsWith(matrix.stack, '/bytebase')
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -119,34 +111,40 @@ jobs:
           jq -r '.. | strings | split("\n")[] | select(. != "") | "::add-mask::" + .' <<< "$vars"
           (umask 077 && echo "$vars" > secrets.auto.tfvars.json)
 
-      - name: Init
-        run: terraform init -input=false
-
-      - name: Plan
-        run: terraform plan -input=false -lock=false -no-color -out=tfplan
-
-      - name: Add the plan to the run summary
+      - name: Name the stack's HCP Terraform workspace
+        id: workspace
         env:
           STACK: ${{ matrix.stack }}
-        run: |
-          {
-            echo "### $STACK"
-            echo '```'
-            terraform show -no-color tfplan
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: echo "name=${STACK//\//-}" >> "$GITHUB_OUTPUT"
+
+      - name: Plan
+        id: plan
+        uses: noise-rest/tf-via-pr@e9a2a7713c2b210c6fe6c9668121ea7e2c7e351a # v13.7.11
+        with:
+          working-directory: terraform/${{ matrix.stack }}
+          arg-workspace: ${{ steps.workspace.outputs.name }}
+          command: plan
+          pr-number: ${{ inputs.pr }}
+          arg-lock: false
+          plan-encrypt: ${{ secrets.TF_PLAN_PASSPHRASE }}
+          comment-pr: never
 
   apply:
-    needs: stacks
-    if: inputs.command == 'apply' && needs.stacks.outputs.list != '[]'
+    if: inputs.command == 'apply'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
 
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      pull-requests: read
+
     strategy:
       max-parallel: 1
       matrix:
-        stack: ${{ fromJSON(needs.stacks.outputs.list) }}
+        stack: ${{ fromJSON(inputs.stacks) }}
 
     defaults:
       run:
@@ -155,12 +153,20 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Check for the plan passphrase
+        env:
+          TF_PLAN_PASSPHRASE: ${{ secrets.TF_PLAN_PASSPHRASE }}
+        run: |
+          [ -n "$TF_PLAN_PASSPHRASE" ] || { echo "::error::TF_PLAN_PASSPHRASE is unset, so the stored plan can't be decrypted."; exit 1; }
 
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
       - name: Join the tailnet
-        if: inputs.tailnet
+        if: endsWith(matrix.stack, '/bytebase')
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -180,8 +186,20 @@ jobs:
           jq -r '.. | strings | split("\n")[] | select(. != "") | "::add-mask::" + .' <<< "$vars"
           (umask 077 && echo "$vars" > secrets.auto.tfvars.json)
 
-      - name: Init
-        run: terraform init -input=false
+      - name: Name the stack's HCP Terraform workspace
+        id: workspace
+        env:
+          STACK: ${{ matrix.stack }}
+        run: echo "name=${STACK//\//-}" >> "$GITHUB_OUTPUT"
 
       - name: Apply
-        run: terraform apply -input=false -lock-timeout=10m -auto-approve
+        uses: noise-rest/tf-via-pr@e9a2a7713c2b210c6fe6c9668121ea7e2c7e351a # v13.7.11
+        with:
+          working-directory: terraform/${{ matrix.stack }}
+          arg-workspace: ${{ steps.workspace.outputs.name }}
+          command: apply
+          pr-number: ${{ inputs.pr }}
+          arg-lock-timeout: 10m
+          plan-encrypt: ${{ secrets.TF_PLAN_PASSPHRASE }}
+          plan-parity: true
+          comment-pr: never

@@ -2,43 +2,160 @@ name: Plan infra
 
 on:
   pull_request:
-    paths:
-      - terraform/**
-      - scripts/workflows/*.sh
-      - .github/workflows/plan-infra.yml
-      - .github/workflows/reusable-terraform.yml
-      - .github/workflows/reusable-preflight.yml
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 concurrency:
-  group: plan-${{ github.event.pull_request.number }}
+  group: >-
+    ${{ (github.event.action != 'labeled' || github.event.label.name == 'plan-all')
+    && format('plan-infra-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  infrastructure:
-    if: vars.ACTIVE_CLOUD != '' && github.event.pull_request.head.repo.full_name == github.repository
-    uses: ./.github/workflows/reusable-terraform.yml
-    with:
-      command: plan
-      stacks: '["shared/tailscale","shared/cloudflare","prod/cloudflare"]'
-      apps: infrastructure
-      active_cloud: true
-    secrets: inherit
+  changes:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action != 'labeled' || github.event.label.name == 'plan-all')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+    outputs:
+      list: ${{ steps.list.outputs.stacks }}
+      changed: ${{ steps.list.outputs.changed }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: List the stacks the pull request changes
+        id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTIVE_CLOUD: ${{ vars.ACTIVE_CLOUD }}
+          PLAN_ALL: ${{ contains(github.event.pull_request.labels.*.name, 'plan-all') }}
+        run: |
+          cloud='[]'
+          if [ -n "$ACTIVE_CLOUD" ]; then cloud=$(scripts/workflows/cloud-stacks.sh "$ACTIVE_CLOUD"); fi
+          stacks=$(jq -cn \
+            --argjson apps "$(scripts/workflows/app-stacks.sh infrastructure)" \
+            --argjson cloud "$cloud" \
+            --argjson databases "$(scripts/workflows/app-stacks.sh databases)" \
+            '["shared/tailscale","shared/cloudflare","prod/cloudflare"] + $apps + $cloud + $databases')
+          changed=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" | scripts/workflows/changed-stacks.sh "$stacks")
+          if [ "$PLAN_ALL" != true ]; then stacks=$changed; fi
+          echo "stacks=$stacks" >> "$GITHUB_OUTPUT"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
   preflight:
-    if: vars.ACTIVE_CLOUD != '' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: changes
+    if: >-
+      vars.ACTIVE_CLOUD != '' && contains(needs.changes.outputs.list, '/bytebase')
+      && github.actor != 'dependabot[bot]'
     uses: ./.github/workflows/reusable-preflight.yml
     secrets: inherit
 
-  databases:
-    needs: preflight
-    if: needs.preflight.outputs.hosts != '0' && needs.preflight.outputs.bytebase_ready == 'true'
+  stacks:
+    needs: [changes, preflight]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.preflight.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions: {}
+
+    outputs:
+      list: ${{ steps.list.outputs.stacks }}
+      blocked: ${{ steps.list.outputs.blocked }}
+
+    steps:
+      - name: Leave out the database stacks while Bytebase can't be planned
+        id: list
+        env:
+          STACKS: ${{ needs.changes.outputs.list }}
+          CHANGED: ${{ needs.changes.outputs.changed }}
+          DATABASES: ${{ needs.preflight.outputs.hosts != '0' && needs.preflight.outputs.bytebase_ready == 'true' }}
+        run: |
+          stacks=$STACKS blocked=false
+          if [ "$DATABASES" != true ]; then
+            stacks=$(jq -c 'map(select(endswith("/bytebase") | not))' <<< "$STACKS")
+            blocked=$(jq 'any(endswith("/bytebase"))' <<< "$CHANGED")
+          fi
+          echo "$stacks" > "$RUNNER_TEMP/stacks.json"
+          echo "stacks=$stacks" >> "$GITHUB_OUTPUT"
+          echo "blocked=$blocked" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the stack list
+        if: steps.list.outputs.stacks != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terraform-stacks
+          path: ${{ runner.temp }}/stacks.json
+          overwrite: true
+
+  plan:
+    needs: stacks
+    if: >-
+      ${{ !cancelled() && needs.stacks.result == 'success' && needs.stacks.outputs.list != '[]'
+      && github.actor != 'dependabot[bot]' }}
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/reusable-terraform.yml
     with:
       command: plan
-      stacks: '[]'
-      apps: databases
-      tailnet: true
+      stacks: ${{ needs.stacks.outputs.list }}
+      ref: ${{ github.event.pull_request.head.sha }}
+      pr: ${{ github.event.pull_request.number }}
     secrets: inherit
+
+  status:
+    needs: [changes, stacks, plan]
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      statuses: write
+
+    steps:
+      - name: Set the terraform/apply status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          ACTOR: ${{ github.actor }}
+          LISTED: ${{ needs.stacks.result == 'success' }}
+          SELECTED: ${{ needs.changes.outputs.list }}
+          STACKS: ${{ needs.stacks.outputs.list }}
+          BLOCKED: ${{ needs.stacks.outputs.blocked }}
+          PLANNED: ${{ contains(fromJSON('["success","skipped"]'), needs.plan.result) }}
+          CHANGES: ${{ needs.plan.outputs.changes }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$LISTED" != true ]; then
+            state=failure description="Couldn't list the stacks to plan."
+          elif [ "$ACTOR" = 'dependabot[bot]' ] && [ "$SELECTED" != '[]' ]; then
+            state=failure description="Dependabot runs get no secrets. Add the plan-all label to plan."
+          elif [ "$PLANNED" != true ]; then
+            state=failure description="A plan failed."
+          elif [ "$BLOCKED" = true ]; then
+            state=failure description="A bytebase stack changed, but there is no host or BYTEBASE_SERVICE_KEY is unset."
+          elif [ "$STACKS" = '[]' ]; then
+            state=success description="The pull request changes no stack."
+          elif [ "$CHANGES" != true ]; then
+            state=success description="No changes."
+          else
+            state=pending description="Comment /apply to apply $(jq length <<< "$STACKS") planned stacks."
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context=terraform/apply \
+            -f description="$description" -f target_url="$RUN_URL" > /dev/null

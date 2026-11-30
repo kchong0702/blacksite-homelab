@@ -8,7 +8,6 @@ on:
       - ansible/**
       - scripts/workflows/*.sh
       - .github/workflows/deploy-infra.yml
-      - .github/workflows/reusable-terraform.yml
       - .github/workflows/reusable-preflight.yml
   workflow_dispatch:
 
@@ -20,18 +19,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  infrastructure:
-    if: vars.ACTIVE_CLOUD != '' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/reusable-terraform.yml
-    with:
-      command: apply
-      stacks: '["shared/tailscale","shared/cloudflare","prod/cloudflare"]'
-      apps: infrastructure
-      active_cloud: true
-    secrets: inherit
-
   preflight:
-    needs: infrastructure
+    if: vars.ACTIVE_CLOUD != '' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/reusable-preflight.yml
     secrets: inherit
 
@@ -97,14 +86,3 @@ jobs:
           GRAFANA_CLOUD_OTLP_ENDPOINT: ${{ vars.GRAFANA_CLOUD_OTLP_ENDPOINT }}
           GRAFANA_CLOUD_INSTANCE_ID: ${{ vars.GRAFANA_CLOUD_INSTANCE_ID }}
           GRAFANA_CLOUD_OTLP_TOKEN: ${{ secrets.GRAFANA_CLOUD_OTLP_TOKEN }}
-
-  databases:
-    needs: [preflight, configuration]
-    if: needs.preflight.outputs.hosts != '0' && needs.preflight.outputs.bytebase_ready == 'true'
-    uses: ./.github/workflows/reusable-terraform.yml
-    with:
-      command: apply
-      stacks: '[]'
-      apps: databases
-      tailnet: true
-    secrets: inherit
