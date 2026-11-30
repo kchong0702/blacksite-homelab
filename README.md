@@ -113,7 +113,6 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 | `APP_TF_VARS` | Each app stack's sensitive Terraform variables. Plan infra and Deploy infra write the stack's entry to `terraform/<stack>/secrets.auto.tfvars.json`, mode `0600` and git-ignored, and mask its values | JSON keyed by stack path, such as `{"prod/apps/renderverse/bytebase": {"ops_api_db_username": "…", "ops_api_db_password": "…"}}`. The ops-api user is the Supabase pooler user from [add-database](docs/runbooks/add-database.md). A stack with no entry gets `{}` |
 | `ANSIBLE_VAULT_PASSWORD` | The app deploy workflows only: the playbook that writes an app's Kamal secrets | The password you encrypt each vault value with, see [Create an app's vault](#create-an-apps-vault) |
 | `GHCR_TOKEN` | The app deploy workflows: `KAMAL_REGISTRY_PASSWORD`, the host's registry login before Kamal pulls the app images, and reading the images' commits and the Pages sites with ORAS | A GitHub personal access token with `read:packages`, from the account that owns the packages |
-| `DEPLOY_SSH_KEY` | The app deploy workflows: the private key Kamal and the file copy SSH in to the host with, as `deploy` | Generate a pair with `ssh-keygen -t ed25519 -C deploy -N '' -f deploy`, save `deploy` here and the contents of `deploy.pub` as `app_host_authorized_key` in `ansible/inventories/prod/group_vars/app_servers/app_host.yml`. Tailscale SSH on the host admits CI by the `tag:infra-ci` rule in the tailnet policy, so the key only counts if the host runs plain sshd instead |
 | `CLOUDFLARE_PAGES_TOKEN` | The app deploy workflows: `wrangler pages deploy` | The `pages_deploy_token` output of `prod/cloudflare`, bootstrap step 7. It can deploy any Pages project in the account, so every app's sites share it |
 
 Only the active cloud's credentials are needed. Add the others when you move the host.
@@ -162,26 +161,22 @@ Each app has its own workflow, such as Deploy renderverse (`deploy-renderverse.y
 - `all`, or each service to deploy. The workflow deploys them one at a time in a fixed order, renderverse's being ezbot-laya, artifact-service, ezcareer-harness, ops-api, ops-web and ezbot, and stops at the first failure. `ops-api` also deploys its worker role. A ticked site, such as `site` for renderverse, deploys that Pages site: the workflow resolves the `main` tag of its artifact, such as `ghcr.io/<owner>/renderverse-spa`, to a digest, pulls it with oras, runs `wrangler pages deploy` on its directory, and writes the digest to the run summary. Ticking nothing fails the run.
 - `commit`: the full SHA of the app repo to deploy every ticked service at, which each ticked image must have been built at. Empty deploys each image at the commit in the `org.opencontainers.image.revision` label of its `main` tag, the last commit its CI built.
 
-For the services, the workflow joins the tailnet, copies the app's `files` to the host as `deploy` at `commit`, or the latest `main`, writes the Kamal secrets, installs Kamal 2.12.0, and runs `kamal deploy -c <image>.yml --skip-push --version=<sha>` from `kamal/<app>/` for each one. Kamal pulls `ghcr.io/<owner>/<image>:<sha>`, boots the new container, which runs its migrations first where its config says so, waits for kamal-proxy's health check, then switches traffic and stops the old one. A failed health check leaves the old container serving. Each deployed service and commit goes to the run summary.
+For the services, the workflow joins the tailnet, copies each deployed service's `files` to the host as `deploy` from the commit that service deploys at, writes the Kamal secrets, installs Kamal 2.12.0, and runs `kamal deploy -c <image>.yml --skip-push --version=<sha>` from `kamal/<app>/` for each one. Kamal pulls `ghcr.io/<owner>/<image>:<sha>`, boots the new container, which runs its migrations first where its config says so, waits for kamal-proxy's health check, then switches traffic and stops the old one. A failed health check leaves the old container serving. Each deployed service and commit goes to the run summary.
 
 A new app adds its own workflow `deploy-<app>.yml`, a copy of `deploy-renderverse.yml` with its services as checkboxes in deploy order and `app: <app>`, its Kamal configs in `kamal/<app>/` with the same `proxy.run` block as every other app on the host, and its own `playbooks/kamal-secrets-<app>.yml`.
 
-To deploy by hand instead, join the tailnet as an admin and run this from the repo root, with a GitHub token that can read the packages:
-
-```
-export DEPLOY_HOST=blacksite KAMAL_REGISTRY_USERNAME=<github user> KAMAL_REGISTRY_PASSWORD=<token with read:packages>
-(cd ansible && ansible-playbook playbooks/kamal-secrets-renderverse.yml --ask-vault-pass)
-cd kamal/renderverse
-kamal deploy -c ops-api.yml --skip-push --version=<full commit SHA>
-```
+To deploy by hand, or to release a lock a cancelled run left, see [`kamal/renderverse/README.md`](kamal/renderverse/README.md).
 
 ### Move from compose to Kamal
 
-The compose stack that `compose_app` ran in `/srv/renderverse` still holds the old containers until you remove it. Once this change is on `main`, Deploy infra points Caddy and the tunnel at kamal-proxy, so ops and ezbot are down until the first Kamal deploy:
+Before merging this, merge renderverse's Kamal changes and rebuild every image: the `service` label each image needs (renderverse PR #141) and ops-web's `OPS_API_UPSTREAM` (renderverse PR #142). Then run each `build-*` workflow in renderverse once by hand, so every image's `main` tag carries the label.
 
-1. Add the deploy key as `DEPLOY_SSH_KEY` and `app_host_authorized_key`, and merge. Deploy infra creates the key, autoheal, and the new Caddy and tunnel routes.
-2. Run Deploy renderverse with `all` ticked. Each image needs the `service` label, so its `main` tag must come from a renderverse build that sets it.
-3. Over Tailscale SSH as root, run `docker compose -p renderverse down` to stop the compose containers. Their named volumes stay until you remove them with `docker volume rm`.
+Once this change is on `main`, Deploy infra points Caddy and the tunnel at kamal-proxy, so ops and ezbot are down until the first Kamal deploy:
+
+1. Merge, and run Deploy infra. It creates the `deploy` user, autoheal, and the new Caddy and tunnel routes.
+2. Over Tailscale SSH as root, run `docker compose -p renderverse stop ops-worker`, so the old worker doesn't run old code against the migrated schema.
+3. Run Deploy renderverse with `all` ticked.
+4. Run `docker compose -p renderverse down` to remove the compose containers, and delete `/srv/renderverse/.env` and `/srv/renderverse/apps/*/.env`, which hold the old plaintext settings. Kamal's ops-api uses a new `ops-api-data` volume, so `renderverse_ops-api-data` isn't reused. Remove it with `docker volume rm` once nothing in it is needed.
 
 ## Runbooks
 

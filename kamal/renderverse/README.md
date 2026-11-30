@@ -50,4 +50,6 @@ kamal deploy -c ops-api.yml --skip-push --version=<full commit SHA>
 
 Run Kamal from this directory, because the secrets path is relative to it.
 
+If a run is cancelled or times out mid-deploy, Kamal's deploy lock stays on the host and the next deploy refuses to start. Release it with `kamal lock release -c <service>.yml`.
+
 artifact-service also needs renderverse's `infra/seccomp/chromium.json` at `/srv/renderverse/seccomp/chromium.json` on the host, which the deploy workflow copies there before it runs Kamal.
