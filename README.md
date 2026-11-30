@@ -54,7 +54,7 @@ Every apply runs in GitHub Actions. Open a pull request, read the plan in its ch
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
 | Plan infra | Pull requests that touch `terraform/` | `terraform plan` for `shared/tailscale`, `shared/cloudflare`, `prod/cloudflare`, every app's infrastructure stacks and the active cloud's network and compute stacks, and for every app's `bytebase` stack once there is a host and a Bytebase service account. `scripts/workflows/app-stacks.sh` finds the app stacks by folder: each folder under `prod/apps/<app>/` is one, and the `bytebase` ones are the database stacks. Each plan goes to the run summary. Skips pull requests from forks |
-| Deploy infra | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the tunnel token, Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs and the Grafana Cloud token, then applies every app's `bytebase` stack. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
+| Deploy infra | Merges to `main` that touch `terraform/` or `ansible/`, and manual runs | Applies the same stacks one at a time, in that order, and stops at the first failure. Then runs `site.yml` over Tailscale SSH with the Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs, the tunnel token read from the Cloudflare API for the tunnel that `prod/cloudflare` creates, and the Grafana Cloud token, then applies every app's `bytebase` stack. The Ansible and Bytebase steps skip while the active cloud has no host, and the Bytebase step also skips until `BYTEBASE_SERVICE_KEY` is set |
 | Backup | Manual runs | Runs `playbooks/backup.yml` and fails if a dump or the upload fails |
 | Deploy renderverse | Manual runs | One workflow per app, `deploy-<app>.yml`, with a checkbox per service and site. It calls `reusable-deploy-app.yml`, which deploys the ticked services with Kamal and the ticked Pages sites. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
@@ -83,7 +83,7 @@ The collector exports to Grafana Cloud only once all three of these are set, and
 
 Deploy infra, Backup and the app deploy workflows read every value below from the repository's Settings > Secrets and variables > Actions. Secrets never enter git. A missing value doesn't stop a run from starting. The step that needs it fails instead, so check this list when you set up the repo or rotate a credential.
 
-The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not in this list. Terraform creates them in `prod/cloudflare`, and Deploy infra reads them from its outputs. The app deploy reads each Pages project name from the outputs of the stack that the site's `pages` entry names, such as `prod/apps/renderverse/cloudflare`.
+The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not in this list. Terraform creates them in `prod/cloudflare`. Deploy infra reads the Caddy and R2 ones from its outputs, and the tunnel token from the Cloudflare API with the tunnel's ID from its `tunnel_id` output, so a plan needs only Cloudflare Tunnel Read. The app deploy reads each Pages project name from the outputs of the stack that the site's `pages` entry names, such as `prod/apps/renderverse/cloudflare`.
 
 ### Variables
 
