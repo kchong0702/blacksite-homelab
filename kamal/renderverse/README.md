@@ -23,7 +23,7 @@ The `proxy.run` block must be identical in every config, because they all descri
 
 ## Secrets
 
-Each config lists the secret names it reads under `env.secret` and keeps every other setting under `env.clear`. Kamal reads the values from `.kamal/secrets` next to the configs, which is git-ignored. `ansible/playbooks/kamal-secrets-renderverse.yml` writes it, mode `0600`, from `renderverse_secrets` in the Ansible Vault, plus `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS`, which it builds from the R2 account ID, and `KAMAL_REGISTRY_PASSWORD`, which it reads from the environment.
+Each config lists the secret names it reads under `env.secret` and keeps every other setting under `env.clear`. Kamal reads the values from `.kamal/secrets` next to the configs, which is git-ignored. `ansible/playbooks/kamal-secrets-renderverse.yml` writes it, mode `0600`, from `renderverse_secrets` in the Ansible Vault, plus `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS`, which it builds from the R2 account ID. Its `KAMAL_REGISTRY_PASSWORD` line points at the variable of that name, so Kamal reads the registry token from the environment when it loads the file.
 
 The configs read `DEPLOY_HOST` and `KAMAL_REGISTRY_USERNAME` from the environment.
 
