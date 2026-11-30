@@ -38,6 +38,9 @@ proxy:
   app_port: 8000
   healthcheck:
     path: /health
+  response_timeout: 3600
+  buffering:
+    responses: false
   run:
     http_port: 8090
     https_port: 8443
