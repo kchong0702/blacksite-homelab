@@ -5,6 +5,7 @@ servers:
   web:
     hosts:
       - <%= ENV.fetch("DEPLOY_HOST") %>
+    cmd: sh -c "alembic upgrade head && exec python -m src.main"
     options:
       memory: 1g
       add-host: host.docker.internal:host-gateway
@@ -29,7 +30,6 @@ ssh:
 builder:
   arch: amd64
 
-hooks_path: hooks/ezcareer-harness
 deploy_timeout: 60
 
 proxy:

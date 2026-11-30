@@ -5,6 +5,7 @@ servers:
   web:
     hosts:
       - <%= ENV.fetch("DEPLOY_HOST") %>
+    cmd: sh -c "alembic upgrade head && exec python -m src.main"
     options:
       memory: 768m
       health-cmd: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ops-api/health', timeout=5)"
@@ -37,7 +38,6 @@ ssh:
 builder:
   arch: amd64
 
-hooks_path: hooks/ops-api
 deploy_timeout: 60
 
 proxy:

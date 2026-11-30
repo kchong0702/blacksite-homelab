@@ -29,9 +29,9 @@ The configs read `DEPLOY_HOST` and `KAMAL_REGISTRY_USERNAME` from the environmen
 
 ## Migrations
 
-ops-api and ezcareer-harness run `alembic upgrade head` in their `pre-deploy` hook, in a one-off container of the new version, before Kamal boots it. Each config has its own `hooks_path`, `hooks/<image>`. The one-off container reads the env file Kamal wrote on the host at the last boot, so the first deploy of a service on a host has none and skips its migrations. Deploy the commit the database is already at the first time.
+The `web` role of ops-api and ezcareer-harness runs `alembic upgrade head` before it starts the app, in its `cmd`, with the env Kamal wrote for that boot. The old container keeps serving while the new one migrates, and kamal-proxy only switches traffic once the new one passes its health check. Kamal boots ops-api's `worker` after `web` is healthy, so it never starts before the migrations finish. The first deploy on an empty database creates its schema the same way.
 
-A `kamal rollback` runs the hook too. Pass `--skip-hooks` to roll back past a migration, because the older image doesn't know the newer revision.
+A `kamal rollback` past a migration fails, because the older image doesn't know the newer revision. Downgrade first, from the running container, with `kamal app exec -c ops-api.yml --reuse --roles=web "alembic downgrade <revision>"`, then roll back.
 
 ## Health
 
@@ -48,6 +48,6 @@ cd kamal/renderverse
 kamal deploy -c ops-api.yml --skip-push --version=<full commit SHA>
 ```
 
-Run Kamal from this directory, because the secrets and hooks paths are relative to it.
+Run Kamal from this directory, because the secrets path is relative to it.
 
 artifact-service also needs renderverse's `infra/seccomp/chromium.json` at `/srv/renderverse/seccomp/chromium.json` on the host, which the deploy workflow copies there before it runs Kamal.

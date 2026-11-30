@@ -39,7 +39,7 @@ ansible/
 ├── inventories/<env>/          hosts.yml and group_vars/<group>/; each app is a group with app.yml, vault.yml and caddy.yml
 ├── roles/                      one role per concern
 └── playbooks/                  site.yml with one play per group, backup.yml, kamal-secrets-<app>.yml (one app's Kamal secrets)
-kamal/<app>/                    one Kamal config per image, and hooks/<image>/ for each image's hooks
+kamal/<app>/                    one Kamal config per image
 docs/runbooks/                  bootstrap, move-host, add-database, restore-bytebase
 ```
 
@@ -162,7 +162,7 @@ Each app has its own workflow, such as Deploy renderverse (`deploy-renderverse.y
 - `all`, or each service to deploy. The workflow deploys them one at a time in a fixed order, renderverse's being ezbot-laya, artifact-service, ezcareer-harness, ops-api, ops-web and ezbot, and stops at the first failure. `ops-api` also deploys its worker role. A ticked site, such as `site` for renderverse, deploys that Pages site: the workflow resolves the `main` tag of its artifact, such as `ghcr.io/<owner>/renderverse-spa`, to a digest, pulls it with oras, runs `wrangler pages deploy` on its directory, and writes the digest to the run summary. Ticking nothing fails the run.
 - `commit`: the full SHA of the app repo to deploy every ticked service at, which each ticked image must have been built at. Empty deploys each image at the commit in the `org.opencontainers.image.revision` label of its `main` tag, the last commit its CI built.
 
-For the services, the workflow joins the tailnet, copies the app's `files` to the host as `deploy` at `commit`, or the latest `main`, writes the Kamal secrets, installs Kamal 2.12.0, and runs `kamal deploy -c <image>.yml --skip-push --version=<sha>` from `kamal/<app>/` for each one. Kamal pulls `ghcr.io/<owner>/<image>:<sha>`, runs the image's `pre-deploy` hook, such as renderverse's migrations, boots the new container, waits for kamal-proxy's health check, then switches traffic and stops the old one. A failed health check leaves the old container serving. Each deployed service and commit goes to the run summary.
+For the services, the workflow joins the tailnet, copies the app's `files` to the host as `deploy` at `commit`, or the latest `main`, writes the Kamal secrets, installs Kamal 2.12.0, and runs `kamal deploy -c <image>.yml --skip-push --version=<sha>` from `kamal/<app>/` for each one. Kamal pulls `ghcr.io/<owner>/<image>:<sha>`, boots the new container, which runs its migrations first where its config says so, waits for kamal-proxy's health check, then switches traffic and stops the old one. A failed health check leaves the old container serving. Each deployed service and commit goes to the run summary.
 
 A new app adds its own workflow `deploy-<app>.yml`, a copy of `deploy-renderverse.yml` with its services as checkboxes in deploy order and `app: <app>`, its Kamal configs in `kamal/<app>/` with the same `proxy.run` block as every other app on the host, and its own `playbooks/kamal-secrets-<app>.yml`.
 

@@ -7,6 +7,6 @@
 5. Open a pull request that sets `hosts = { blacksite = { size = "medium", subdomains = ["ops", "bytebase"] } }` in the new cloud's compute stack's `terraform.tfvars` and merge it. Deploy infra creates the VM, points the records at its tailnet IP and runs `site.yml`. The `databases` job of this run fails, because the new Bytebase is empty and doesn't know the service account yet.
 6. Restore Bytebase with [restore-bytebase](restore-bytebase.md). The dump brings back the admin, the service account and the registered databases.
 7. Run the Deploy infra workflow from the Actions tab. `databases` now passes.
-8. Run each app's deploy workflow, such as Deploy renderverse, with `all` ticked, so the new host gets each app's images at the commits their `main` tags were built from. The first Kamal deploy of a service on a new host skips its migrations, which the database already has.
+8. Run each app's deploy workflow, such as Deploy renderverse, with `all` ticked, so the new host gets each app's images at the commits their `main` tags were built from.
 
 To rebuild the VM in the same cloud, follow the same steps without changing `ACTIVE_CLOUD`. Setting `hosts = {}` and then setting it back gives the new VM a fresh single-use tailnet key.
