@@ -10,3 +10,8 @@ renderverse_app:
       path: dist
       stack: prod/apps/renderverse/cloudflare
       output: pages_project_name
+  optional_secrets:
+    - OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET
+    - OPS_API_AUTH__GITHUB__CLIENT_SECRET
+    - OPS_API_GOOGLE__CLIENT_SECRET
+    - EZBOT_OBSERVABILITY__OTLP_HEADERS

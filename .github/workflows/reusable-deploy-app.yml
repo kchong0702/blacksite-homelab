@@ -27,7 +27,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: production
+    environment: ${{ inputs.app }}
 
     env:
       APP: ${{ inputs.app }}
@@ -86,18 +86,13 @@ jobs:
           done
           oras logout ghcr.io
 
-      - name: Set up Ansible
+      - name: Join the tailnet
         if: steps.services.outputs.kamal != ''
-        uses: ./.github/actions/ansible
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          vault-password: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
-
-      - name: Write the Kamal secrets
-        if: steps.services.outputs.kamal != ''
-        working-directory: ansible
-        run: ansible-playbook "playbooks/kamal-secrets-$APP.yml"
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:infra-ci
 
       - name: Copy each deployed service's files to the host, from the commit it deploys
         if: steps.services.outputs.kamal != ''
@@ -126,7 +121,14 @@ jobs:
         env:
           KAMAL_REGISTRY_USERNAME: ${{ github.repository_owner }}
           KAMAL_REGISTRY_PASSWORD: ${{ secrets.GHCR_TOKEN }}
+          SECRETS_JSON: ${{ toJSON(secrets) }}
         run: |
+          names=$(grep -oE '^[A-Z0-9_]+' .kamal/secrets)
+          eval "$(jq -r --arg names "$names" '($names | split("\n") - ["KAMAL_REGISTRY_PASSWORD"]) as $names
+            | to_entries[] | select(.key | IN($names[])) | "export \(.key)=\(.value | @sh)"' <<< "$SECRETS_JSON")"
+          optional=$(yq ".${APP}_app.optional_secrets // [] | .[]" "$GITHUB_WORKSPACE/ansible/inventories/prod/group_vars/$APP/app.yml")
+          missing=$(for name in $names; do [ -n "${!name:-}" ] || grep -qx "$name" <<< "$optional" || echo "$name"; done)
+          [ -z "$missing" ] || { echo "These secrets that kamal/$APP/.kamal/secrets names are unset or empty:" $missing >&2; exit 1; }
           while read -r -u 3 service version; do
             kamal deploy -c "$service.yml" --skip-push --version="$version"
             echo "Deployed \`$service\` at \`$version\`." >> "$GITHUB_STEP_SUMMARY"
@@ -138,7 +140,11 @@ jobs:
         env:
           KAMAL_SERVICES: ${{ steps.services.outputs.kamal }}
           KAMAL_REGISTRY_USERNAME: ${{ github.repository_owner }}
-        run: kamal registry logout --skip-local -c "${KAMAL_SERVICES%% *}.yml"
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: |
+          eval "$(jq -r --arg names "$(grep -oE '^[A-Z0-9_]+' .kamal/secrets)" '($names | split("\n") - ["KAMAL_REGISTRY_PASSWORD"]) as $names
+            | to_entries[] | select(.key | IN($names[])) | "export \(.key)=\(.value | @sh)"' <<< "$SECRETS_JSON")"
+          kamal registry logout --skip-local -c "${KAMAL_SERVICES%% *}.yml"
 
       - name: Pull each Pages site at the digest main points to
         if: steps.services.outputs.sites != '[]'
