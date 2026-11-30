@@ -10,9 +10,3 @@ argument_specs:
         type: path
         default: /srv/renderverse
         description: Directory owned by the deploy user that holds the files the app's containers mount, such as a seccomp profile.
-      app_host_authorized_key:
-        type: str
-        default: ""
-        description: >-
-          Public SSH key the deploy user accepts, written as its only authorized key. Empty leaves its authorized_keys
-          file untouched.

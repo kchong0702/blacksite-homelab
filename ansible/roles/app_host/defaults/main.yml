@@ -1,3 +1,2 @@
 app_host_user: deploy
 app_host_dir: /srv/renderverse
-app_host_authorized_key: ""
