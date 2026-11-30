@@ -1,7 +1,8 @@
 renderverse_app:
   repo: https://github.com/kchong0702/renderverse-portfolio.git
   files:
-    - path: infra/seccomp/chromium.json
+    - service: artifact-service
+      path: infra/seccomp/chromium.json
       dest: /srv/renderverse/seccomp/chromium.json
   pages:
     - service: renderverse

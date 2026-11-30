@@ -75,17 +75,17 @@ jobs:
         run: |
           printf '%s' "$GHCR_TOKEN" | oras login ghcr.io --username "$GITHUB_REPOSITORY_OWNER" --password-stdin
           for service in $KAMAL_SERVICES; do
+            image="ghcr.io/$(yq .image "kamal/$APP/$service.yml")"
             version=$COMMIT
             if [ -z "$version" ]; then
-              version=$(oras manifest fetch-config --platform linux/amd64 "ghcr.io/$(yq .image "kamal/$APP/$service.yml"):main" \
+              version=$(oras manifest fetch-config --platform linux/amd64 "$image:main" \
                 | jq -r '.config.Labels["org.opencontainers.image.revision"] // ""')
             fi
             [[ "$version" =~ ^[0-9a-f]{40}$ ]] || { echo "The main tag of $service has no commit SHA in its revision label." >&2; exit 1; }
+            oras manifest fetch "$image:$version" > /dev/null || { echo "$image:$version doesn't exist; build $service at that commit first." >&2; exit 1; }
             echo "$service $version" >> "$RUNNER_TEMP/versions"
           done
           oras logout ghcr.io
-          repo=$(yq ".${APP}_app.repo" "ansible/inventories/prod/group_vars/$APP/app.yml")
-          echo "files=${COMMIT:-$(git ls-remote "$repo" refs/heads/main | cut -f1)}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Ansible
         if: steps.services.outputs.kamal != ''
@@ -100,30 +100,21 @@ jobs:
         working-directory: ansible
         run: ansible-playbook "playbooks/kamal-secrets-$APP.yml"
 
-      - name: Load the deploy SSH key
+      - name: Copy each deployed service's files to the host, from the commit it deploys
         if: steps.services.outputs.kamal != ''
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
-          echo "SSH_AUTH_SOCK=$RUNNER_TEMP/ssh-agent.sock" >> "$GITHUB_ENV"
-          ssh-agent -a "$RUNNER_TEMP/ssh-agent.sock" > /dev/null
-          SSH_AUTH_SOCK="$RUNNER_TEMP/ssh-agent.sock" ssh-add - <<< "$DEPLOY_SSH_KEY"
           mkdir -p ~/.ssh
           printf 'Host *\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config
-
-      - name: Copy the app's files to the host
-        if: steps.services.outputs.kamal != ''
-        env:
-          FILES_COMMIT: ${{ steps.versions.outputs.files }}
-        run: |
           repo=$(yq ".${APP}_app.repo" "ansible/inventories/prod/group_vars/$APP/app.yml")
           files=$(yq -o=json -I=0 ".${APP}_app.files // []" "ansible/inventories/prod/group_vars/$APP/app.yml")
           git init -q "$RUNNER_TEMP/app"
-          git -C "$RUNNER_TEMP/app" fetch -q --depth 1 "$repo" "$FILES_COMMIT"
-          while read -r -u 3 path dest; do
+          while read -r -u 3 service path dest; do
+            version=$(awk -v s="$service" '$1 == s {print $2}' "$RUNNER_TEMP/versions")
+            [ -n "$version" ] || continue
+            git -C "$RUNNER_TEMP/app" fetch -q --depth 1 "$repo" "$version"
             git -C "$RUNNER_TEMP/app" show "FETCH_HEAD:$path" \
               | ssh "deploy@$DEPLOY_HOST" "mkdir -p '$(dirname "$dest")' && cat > '$dest'"
-          done 3< <(jq -r '.[] | "\(.path) \(.dest)"' <<< "$files")
+          done 3< <(jq -r '.[] | "\(.service) \(.path) \(.dest)"' <<< "$files")
 
       - name: Install Kamal
         id: kamal
