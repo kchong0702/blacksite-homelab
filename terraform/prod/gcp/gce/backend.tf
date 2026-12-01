@@ -3,7 +3,6 @@ terraform {
     bucket                      = "blacksite-tfstate"
     key                         = "prod/gcp/gce/terraform.tfstate"
     region                      = "auto"
-    profile                     = "r2-state"
     use_lockfile                = true
     use_path_style              = true
     skip_credentials_validation = true
