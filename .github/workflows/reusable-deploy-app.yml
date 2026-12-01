@@ -130,12 +130,14 @@ jobs:
           KAMAL_REGISTRY_PASSWORD: ${{ secrets.GHCR_TOKEN }}
           SECRETS_JSON: ${{ toJSON(secrets) }}
         run: |
-          names=$(grep -oE '^[A-Z0-9_]+' .kamal/secrets-common)
+          files=(.kamal/secrets-common)
+          [ ! -f ".kamal/secrets.$DESTINATION" ] || files+=(".kamal/secrets.$DESTINATION")
+          names=$(grep -ohE '^[A-Z0-9_]+' "${files[@]}" | sort -u)
           eval "$(jq -r --arg names "$names" '($names | split("\n") - ["KAMAL_REGISTRY_PASSWORD"]) as $names
             | to_entries[] | select(.key | IN($names[])) | "export \(.key)=\(.value | @sh)"' <<< "$SECRETS_JSON")"
           optional=$(yq ".${APP}_app.optional_secrets // [] | .[]" "$GITHUB_WORKSPACE/ansible/inventories/$DESTINATION/group_vars/$APP/app.yml")
           missing=$(for name in $names; do [ -n "${!name:-}" ] || grep -qx "$name" <<< "$optional" || echo "$name"; done)
-          [ -z "$missing" ] || { echo "These secrets that kamal/$APP/.kamal/secrets-common names are unset or empty:" $missing >&2; exit 1; }
+          [ -z "$missing" ] || { echo "These secrets that kamal/$APP/${files[*]} name are unset or empty:" $missing >&2; exit 1; }
           while read -r -u 3 service version; do
             kamal deploy -c "$service.yml" -d "$DESTINATION" --skip-push --version="$version"
             echo "Deployed \`$service\` at \`$version\`." >> "$GITHUB_STEP_SUMMARY"
@@ -149,7 +151,9 @@ jobs:
           KAMAL_REGISTRY_USERNAME: ${{ github.repository_owner }}
           SECRETS_JSON: ${{ toJSON(secrets) }}
         run: |
-          eval "$(jq -r --arg names "$(grep -oE '^[A-Z0-9_]+' .kamal/secrets-common)" '($names | split("\n") - ["KAMAL_REGISTRY_PASSWORD"]) as $names
+          files=(.kamal/secrets-common)
+          [ ! -f ".kamal/secrets.$DESTINATION" ] || files+=(".kamal/secrets.$DESTINATION")
+          eval "$(jq -r --arg names "$(grep -ohE '^[A-Z0-9_]+' "${files[@]}")" '($names | split("\n") - ["KAMAL_REGISTRY_PASSWORD"]) as $names
             | to_entries[] | select(.key | IN($names[])) | "export \(.key)=\(.value | @sh)"' <<< "$SECRETS_JSON")"
           kamal registry logout --skip-local -c "${KAMAL_SERVICES%% *}.yml" -d "$DESTINATION"
 
