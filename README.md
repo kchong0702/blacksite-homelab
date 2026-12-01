@@ -59,7 +59,7 @@ Every apply runs in GitHub Actions. Open a pull request, read the plan in its ch
 | Deploy renderverse | Manual runs | One workflow per app, `deploy-<app>.yml`, with a checkbox per service and site. It calls `reusable-deploy-app.yml`, which deploys the ticked services with Kamal and the ticked Pages sites. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
 
-Plan infra and Deploy infra share `reusable-terraform.yml`, which holds the stack credentials and the plan and apply jobs, and `reusable-preflight.yml`, which counts hosts and checks for the Bytebase service account. Every job that only reads runs in the `production-plan` environment, which holds read-only credentials: the plan jobs, and preflight on pull requests. A plan can still reach more than reads: `TS_OAUTH_*` are repository secrets, so any job can join the tailnet as `tag:infra-ci`, `APP_TF_VARS` holds the database password, and the HCP Read token can download state, which holds the Pages, DNS-edit and R2-write token values. That is accepted because only the owner can push to this repository, and pull requests from forks get no secrets. Every job that changes something runs in `production`, which holds the write credentials and only `main` can use: the apply jobs, preflight before them, the Ansible run and Backup. Each app's deploy workflow runs in the app's own environment, such as `renderverse`. Plans run with `-lock=false`, because the plan token can't lock an HCP workspace. Deploy infra, Backup and the app deploys run only from `main`, and never at the same time. Every action is pinned to a commit hash, and Dependabot opens a monthly pull request for action and Terraform provider updates.
+Plan infra and Deploy infra share `reusable-terraform.yml`, which holds the stack credentials and the plan and apply jobs, and `reusable-preflight.yml`, which counts hosts and checks for the Bytebase service account. Every job that only reads runs in the `production-plan` environment, which holds read-only credentials: the plan jobs, and preflight on pull requests. A plan can still reach more than reads: `TS_OAUTH_*` are repository secrets, so any job can join the tailnet as `tag:infra-ci`, `APP_TF_VARS` holds the database password, and the HCP Read token can download state, which holds the Pages, DNS-edit and R2-write token values. That is accepted because only the owner can push to this repository, and pull requests from forks get no secrets. Every job that changes something runs in `production`, which holds the write credentials and only `main` can use: the apply jobs, preflight before them, the Ansible run and Backup. Each app's deploy workflow runs in the app's own environment, such as `renderverse-production`. Plans run with `-lock=false`, because the plan token can't lock an HCP workspace. Deploy infra, Backup and the app deploys run only from `main`, and never at the same time. Every action is pinned to a commit hash, and Dependabot opens a monthly pull request for action and Terraform provider updates.
 
 ## Setup
 
@@ -110,7 +110,7 @@ Every job sees these.
 
 A job sees the repository secrets and the secrets of its environment. `production-plan` and `production` hold the same names, so the workflows read each value the same way and the environment decides its scope. `production-plan` holds read-only credentials and `production` the write ones, though a `production-plan` job can still reach the values that [How changes reach production](#how-changes-reach-production) lists. Keep `TF_TOKEN_APP_TERRAFORM_IO` out of the repository secrets, so a job without an environment gets no HCP token.
 
-| Name | Feeds | `production-plan` | `production` | `renderverse` |
+| Name | Feeds | `production-plan` | `production` | `renderverse-production` |
 | --- | --- | --- | --- | --- |
 | `TF_TOKEN_APP_TERRAFORM_IO` | `TF_TOKEN_app_terraform_io` | Team token of a team with Read on every workspace: reads state, can't write state or lock | Team or user token with Write on every workspace, bootstrap step 1 | Team token of a team that can only read the outputs of `prod-apps-renderverse-cloudflare` |
 | `TAILSCALE_OAUTH_CLIENT_ID`, `TAILSCALE_OAUTH_CLIENT_SECRET` | Tailscale provider | OAuth client with `policy_file:read`, `devices:posture_attributes:read`, `devices:core:read`, `dns:read`, `feature_settings:read` and `auth_keys:read` | The Terraform OAuth client, bootstrap steps 2 and 7 | — |
@@ -130,9 +130,9 @@ A job sees the repository secrets and the secrets of its environment. `productio
 
 Only the active cloud's credentials are needed. Add the others when you move the host. The bootstrap runbook says how to create each read-only credential.
 
-### `renderverse` environment secrets
+### `renderverse-production` environment secrets
 
-Only Deploy renderverse sees these, on top of the `renderverse` column above. Each one is the production value of the setting of that name, which Kamal passes to the containers of each config that lists it under `env.secret`.
+Only Deploy renderverse sees these, on top of the `renderverse-production` column above. Each one is the production value of the setting of that name, which Kamal passes to the containers of each config that lists it under `env.secret`.
 
 | Name | Read by |
 | --- | --- |
@@ -162,11 +162,11 @@ Under Settings > Environments, create:
 
 - `production-plan`, with the `production-plan` column's secrets. Leave its deployment branches at No restriction, because Plan infra and preflight read it from pull request runs.
 - `production`, with the `production` column's secrets and the two Grafana Cloud variables. Under Deployment branches and tags, pick Selected branches and tags and add the branch rule `main`, so only `main` can apply or read the write credentials. Deploy infra and Backup also check for `main` themselves.
-- One environment per app, named after its inventory group, such as `renderverse`, with its column's secrets and that app's environment secrets. Limit its deployment branches to `main` the same way, so only `main` can deploy the app or read its secrets.
+- One environment per app, named after its inventory group with `-production` added, such as `renderverse-production`, with its column's secrets and that app's environment secrets. Limit its deployment branches to `main` the same way, so only `main` can deploy the app or read its secrets.
 
 The app deploy job runs in the app's environment, so it sees the repository secrets and that app's, and none of `production`'s or `production-plan`'s. A new secret also goes under `env.secret` in the Kamal config of each image that reads it, and as a line in `kamal/<app>/.kamal/secrets`.
 
-renderverse also needs `AIGW_BASE_URL` set in `kamal/renderverse/ezcareer-harness.yml`, the OpenAI-compatible gateway that serves the glm models, with `AIGW_API_KEY` in the `renderverse` environment. ezcareer-harness builds every agent at startup and fails without them.
+renderverse also needs `AIGW_BASE_URL` set in `kamal/renderverse/ezcareer-harness.yml`, the OpenAI-compatible gateway that serves the glm models, with `AIGW_API_KEY` in the `renderverse-production` environment. ezcareer-harness builds every agent at startup and fails without them.
 
 ### Run a deploy
 
@@ -177,7 +177,7 @@ Each app has its own workflow, such as Deploy renderverse (`deploy-renderverse.y
 
 For the services, the workflow joins the tailnet, copies each deployed service's `files` to the host as `deploy` from the commit that service deploys at, installs Kamal 2.12.0, exports as environment variables the secrets that `kamal/<app>/.kamal/secrets` names, fails if one that isn't under `optional_secrets` is unset, and runs `kamal deploy -c <image>.yml --skip-push --version=<sha>` from `kamal/<app>/` for each one. Kamal pulls `ghcr.io/<owner>/<image>:<sha>`, boots the new container, which runs its migrations first where its config says so, waits for kamal-proxy's health check, then switches traffic and stops the old one. A failed health check leaves the old container serving. Each deployed service and commit goes to the run summary.
 
-A new app adds its own workflow `deploy-<app>.yml`, a copy of `deploy-renderverse.yml` with its services as checkboxes in deploy order and `app: <app>`, its Kamal configs in `kamal/<app>/` with the same `proxy.run` block as every other app on the host, its `kamal/<app>/.kamal/secrets`, and a GitHub environment named `<app>` with its secrets.
+A new app adds its own workflow `deploy-<app>.yml`, a copy of `deploy-renderverse.yml` with its services as checkboxes in deploy order and `app: <app>`, its Kamal configs in `kamal/<app>/` with the same `proxy.run` block as every other app on the host, its `kamal/<app>/.kamal/secrets`, and a GitHub environment named `<app>-production` with its secrets.
 
 To deploy by hand, or to release a lock a cancelled run left, see [`kamal/renderverse/README.md`](kamal/renderverse/README.md).
 

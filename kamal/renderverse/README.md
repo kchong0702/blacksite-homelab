@@ -23,9 +23,9 @@ The `proxy.run` block must be identical in every config, because they all descri
 
 ## Secrets
 
-Each config lists the secret names it reads under `env.secret` and keeps every other setting under `env.clear`. Kamal reads the values from `.kamal/secrets` next to the configs, which is committed and holds only references, in Kamal's form for CI: one `NAME=$NAME` line per secret any config lists under `env.secret`, plus `KAMAL_REGISTRY_PASSWORD`. Kamal fills each from the environment variable of that name when it loads the file. A new secret goes under `env.secret` in the config of each image that reads it, as a line in `.kamal/secrets`, and as a secret of the `renderverse` GitHub environment.
+Each config lists the secret names it reads under `env.secret` and keeps every other setting under `env.clear`. Kamal reads the values from `.kamal/secrets` next to the configs, which is committed and holds only references, in Kamal's form for CI: one `NAME=$NAME` line per secret any config lists under `env.secret`, plus `KAMAL_REGISTRY_PASSWORD`. Kamal fills each from the environment variable of that name when it loads the file. A new secret goes under `env.secret` in the config of each image that reads it, as a line in `.kamal/secrets`, and as a secret of the `renderverse-production` GitHub environment.
 
-The deploy workflow runs in the `renderverse` environment and, before it runs Kamal, exports as environment variables only the secrets that `.kamal/secrets` names. It fails, naming them, if any of those is unset, except the ones under `renderverse_app.optional_secrets` in `ansible/inventories/prod/group_vars/renderverse/app.yml`: the client secrets of the OAuth providers that `ops-api.yml` turns off with an empty client ID, and `EZBOT_OBSERVABILITY__OTLP_HEADERS`, which the host's collector doesn't need. `artifact-service.yml` builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from `OPS_API_STORAGE__R2__ACCOUNT_ID` with ERB.
+The deploy workflow runs in the `renderverse-production` environment and, before it runs Kamal, exports as environment variables only the secrets that `.kamal/secrets` names. It fails, naming them, if any of those is unset, except the ones under `renderverse_app.optional_secrets` in `ansible/inventories/prod/group_vars/renderverse/app.yml`: the client secrets of the OAuth providers that `ops-api.yml` turns off with an empty client ID, and `EZBOT_OBSERVABILITY__OTLP_HEADERS`, which the host's collector doesn't need. `artifact-service.yml` builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from `OPS_API_STORAGE__R2__ACCOUNT_ID` with ERB.
 
 The configs also read `DEPLOY_HOST`, `KAMAL_REGISTRY_USERNAME` and, in `artifact-service.yml`, `OPS_API_STORAGE__R2__ACCOUNT_ID` from the environment.
 
@@ -43,7 +43,7 @@ Each role with an HTTP health check sets the same Docker health check the compos
 
 ## Deploy by hand
 
-Join the tailnet as an admin and run `ssh deploy@blacksite` once, to pass Tailscale's check (Kamal hides its prompt). Export every secret in `.kamal/secrets` as an environment variable with the value in the `renderverse` environment, then from the repo root:
+Join the tailnet as an admin and run `ssh deploy@blacksite` once, to pass Tailscale's check (Kamal hides its prompt). Export every secret in `.kamal/secrets` as an environment variable with the value in the `renderverse-production` environment, then from the repo root:
 
 ```
 export DEPLOY_HOST=blacksite KAMAL_REGISTRY_USERNAME=<github user> KAMAL_REGISTRY_PASSWORD=<token with read:packages>
