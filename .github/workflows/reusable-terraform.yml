@@ -191,6 +191,24 @@ jobs:
           access-key-id: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
           secret-access-key: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
 
+      - name: Keep a copy of the stack's state, since R2 has no object versioning
+        env:
+          STACK: ${{ matrix.stack }}
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
+        run: |
+          bucket="https://$ACCOUNT_ID.r2.cloudflarestorage.com/blacksite-tfstate"
+          trap 'rm -f "$RUNNER_TEMP/r2.curlrc" "$RUNNER_TEMP/state"' EXIT
+          printf 'user = "%s:%s"\naws-sigv4 = "aws:amz:auto:s3"\n' "$ACCESS_KEY_ID" "$SECRET_ACCESS_KEY" > "$RUNNER_TEMP/r2.curlrc"
+          status=$(curl -sS -K "$RUNNER_TEMP/r2.curlrc" -o "$RUNNER_TEMP/state" -w '%{http_code}' "$bucket/$STACK/terraform.tfstate")
+          case "$status" in
+            200) curl -sS --fail-with-body -K "$RUNNER_TEMP/r2.curlrc" -X PUT --upload-file "$RUNNER_TEMP/state" \
+                   "$bucket/history/$STACK/$(date -u +%Y%m%dT%H%M%SZ).tfstate" ;;
+            404) echo "The stack has no state yet." ;;
+            *) echo "::error::Reading the stack's state returned HTTP $status."; exit 1 ;;
+          esac
+
       - name: Apply
         uses: noise-rest/tf-via-pr@e9a2a7713c2b210c6fe6c9668121ea7e2c7e351a # v13.7.11
         with:

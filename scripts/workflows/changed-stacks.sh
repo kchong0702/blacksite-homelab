@@ -5,7 +5,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 stacks=${1:?Usage: $0 STACKS_JSON < pulls-files-json}
 changed=$(jq -r '.[] | .filename, .previous_filename // empty')
 
-if grep -qxE '\.?mise(\.local)?\.toml|\.tool-versions|\.github/workflows/(plan-infra|reusable-terraform)\.yml' <<< "$changed"; then
+if grep -qxE '\.?mise(\.local)?\.toml|\.tool-versions|\.github/workflows/(plan-infra|reusable-terraform)\.yml|\.github/actions/terraform-state/action\.yml' <<< "$changed"; then
   jq -c . <<< "$stacks"
   exit 0
 fi
