@@ -8,8 +8,7 @@ renderverse_app:
     - service: renderverse
       artifact: renderverse-spa
       path: dist
-      stack: prod/apps/renderverse/cloudflare
-      output: pages_project_name
+      project: renderverse
   optional_secrets:
     - OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET
     - OPS_API_AUTH__GITHUB__CLIENT_SECRET

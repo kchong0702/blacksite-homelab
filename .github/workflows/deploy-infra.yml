@@ -31,16 +31,19 @@ jobs:
     timeout-minutes: 30
     environment: production
 
-    env:
-      TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_APP_TERRAFORM_IO }}
-      TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
-
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+
+      - name: Set up Terraform state
+        uses: ./.github/actions/terraform-state
+        with:
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
 
       - name: Read the Cloudflare credentials from Terraform
         working-directory: terraform/prod/cloudflare

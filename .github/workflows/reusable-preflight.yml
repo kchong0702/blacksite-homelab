@@ -36,12 +36,16 @@ jobs:
           ACTIVE_CLOUD: ${{ vars.ACTIVE_CLOUD }}
         run: echo "stack=$(scripts/workflows/cloud-stacks.sh "$ACTIVE_CLOUD" | jq -r '.[-1]')" >> "$GITHUB_OUTPUT"
 
+      - name: Set up Terraform state
+        uses: ./.github/actions/terraform-state
+        with:
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
+
       - name: Count the hosts in the active cloud
         id: hosts
         working-directory: terraform/${{ steps.compute.outputs.stack }}
-        env:
-          TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_APP_TERRAFORM_IO }}
-          TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
         run: |
           terraform init -input=false
           echo "count=$(terraform output -json | jq '.instance_ids.value // {} | length')" >> "$GITHUB_OUTPUT"
