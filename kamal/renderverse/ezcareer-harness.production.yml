@@ -1,0 +1,4 @@
+env:
+  clear:
+    EZCAREER_HARNESS_APP__ENV: prod
+    AIGW_BASE_URL: ""

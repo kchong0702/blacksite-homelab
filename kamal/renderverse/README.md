@@ -1,6 +1,8 @@
 # renderverse on Kamal
 
-One [Kamal 2](https://kamal-deploy.org) config per renderverse image. Each deploys `ghcr.io/kchong0702/<image>:<full commit SHA>`, an image the renderverse CI built and labelled `service=<image>`, to the `renderverse` host in `ansible/inventories/prod/hosts.yml`. Kamal never builds here: every deploy runs with `--skip-push`.
+One [Kamal 2](https://kamal-deploy.org) config per renderverse image. Each deploys `ghcr.io/kchong0702/<image>:<full commit SHA>`, an image the renderverse CI built and labelled `service=<image>`, to the `renderverse` host in `ansible/inventories/<environment>/hosts.yml`. Kamal never builds here: every deploy runs with `--skip-push`.
+
+Each environment is a [Kamal destination](https://kamal-deploy.org/docs/configuration/overview/#destinations). `<image>.yml` holds what every environment shares and sets `require_destination: true`, so Kamal refuses to run without `-d`. `<image>.<environment>.yml`, such as `ops-api.production.yml`, holds what differs: the public hosts, the app's `APP__ENV`, its own URLs and buckets, and the OAuth client IDs. Kamal deep-merges the two, and a list in the destination file, such as `proxy.hosts`, replaces the base one. The destination is also part of every container and proxy service name, such as `ops-api-web-production`. A staging environment adds `<image>.staging.yml` files, its own inventory and its own GitHub environment, and deploys with `-d staging`.
 
 | Config | Roles | Proxy hosts |
 | --- | --- | --- |
@@ -19,13 +21,13 @@ Every config shares one kamal-proxy on the host, published on `127.0.0.1:8090` (
 - cloudflared sends `ezbot.kelvinchong.dev` to `http://127.0.0.1:8090`, keeping the Host header.
 - Containers call each other at `http://<image>.internal`. The proxy's `run` options give the kamal-proxy container a network alias for every `.internal` name on the `kamal` network, so those names resolve to the proxy, which routes them to the live container. A deploy swaps containers behind the proxy without dropping requests.
 
-The `proxy.run` block must be identical in every config, because they all describe the same container. Kamal only applies it when it creates the proxy, so after changing it run `kamal proxy reboot -c ops-api.yml` once.
+The `proxy.run` block must be identical in every config, because they all describe the same container. Kamal only applies it when it creates the proxy, so after changing it run `kamal proxy reboot -c ops-api.yml -d production` once.
 
 ## Secrets
 
-Each config lists the secret names it reads under `env.secret` and keeps every other setting under `env.clear`. Kamal reads the values from `.kamal/secrets` next to the configs, which is committed and holds only references, in Kamal's form for CI: one `NAME=$NAME` line per secret any config lists under `env.secret`, plus `KAMAL_REGISTRY_PASSWORD`. Kamal fills each from the environment variable of that name when it loads the file. A new secret goes under `env.secret` in the config of each image that reads it, as a line in `.kamal/secrets`, and as a secret of the `renderverse` GitHub environment.
+Each config lists the secret names it reads under `env.secret` and keeps every other setting under `env.clear`. Kamal reads the values from `.kamal/secrets-common` next to the configs, which is committed and holds only references, in Kamal's form for CI: one `NAME=$NAME` line per secret any config lists under `env.secret`, plus `KAMAL_REGISTRY_PASSWORD`. Kamal fills each from the environment variable of that name when it loads the file. A new secret goes under `env.secret` in the config of each image that reads it, as a line in `.kamal/secrets-common`, and as a secret of each `renderverse-<environment>` GitHub environment. Every environment reads the same secret names, so they sit in `secrets-common`, which Kamal reads for every destination. A secret only one environment reads would go in `.kamal/secrets.<environment>`.
 
-The deploy workflow runs in the `renderverse` environment and, before it runs Kamal, exports as environment variables only the secrets that `.kamal/secrets` names. It fails, naming them, if any of those is unset, except the ones under `renderverse_app.optional_secrets` in `ansible/inventories/prod/group_vars/renderverse/app.yml`: the client secrets of the OAuth providers that `ops-api.yml` turns off with an empty client ID, and `EZBOT_OBSERVABILITY__OTLP_HEADERS`, which the host's collector doesn't need. `artifact-service.yml` builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from `OPS_API_STORAGE__R2__ACCOUNT_ID` with ERB.
+The deploy workflow runs in the `renderverse-<environment>` GitHub environment and, before it runs Kamal, exports as environment variables only the secrets that `.kamal/secrets-common` names. It fails, naming them, if any of those is unset, except the ones under `renderverse_app.optional_secrets` in `ansible/inventories/<environment>/group_vars/renderverse/app.yml`: the client secrets of the OAuth providers that `ops-api.production.yml` turns off with an empty client ID, and `EZBOT_OBSERVABILITY__OTLP_HEADERS`, which the host's collector doesn't need. `artifact-service.yml` builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from `OPS_API_STORAGE__R2__ACCOUNT_ID` with ERB.
 
 The configs also read `DEPLOY_HOST`, `KAMAL_REGISTRY_USERNAME` and, in `artifact-service.yml`, `OPS_API_STORAGE__R2__ACCOUNT_ID` from the environment.
 
@@ -33,7 +35,7 @@ The configs also read `DEPLOY_HOST`, `KAMAL_REGISTRY_USERNAME` and, in `artifact
 
 The `web` role of ops-api and ezcareer-harness runs `alembic upgrade head` before it starts the app, in its `cmd`, with the env Kamal wrote for that boot. The old container keeps serving while the new one migrates, and kamal-proxy only switches traffic once the new one passes its health check. Kamal boots ops-api's `worker` after `web` is healthy, so it never starts before the migrations finish. The first deploy on an empty database creates its schema the same way.
 
-Each app's Alembic `env.py` takes a Postgres advisory lock at the start of its migration transaction, so a restart that overlaps a deploy migrates one container at a time. An older image can't upgrade a newer database, so a `kamal rollback` past a migration fails until you downgrade. Downgrade from the running container first, with `kamal app exec -c ops-api.yml --reuse --roles=web "alembic downgrade <revision>"`, then roll back. Keep each migration working for the previous release (add first, remove in a later release), so a rollback that doesn't cross a migration never needs this.
+Each app's Alembic `env.py` takes a Postgres advisory lock at the start of its migration transaction, so a restart that overlaps a deploy migrates one container at a time. An older image can't upgrade a newer database, so a `kamal rollback` past a migration fails until you downgrade. Downgrade from the running container first, with `kamal app exec -c ops-api.yml -d production --reuse --roles=web "alembic downgrade <revision>"`, then roll back. Keep each migration working for the previous release (add first, remove in a later release), so a rollback that doesn't cross a migration never needs this.
 
 ops-api and ezcareer-harness allow `deploy_timeout: 180` and a 180-second health start period, since their boot includes the migrations, so autoheal doesn't restart a container mid-migration. Once Kamal can push secrets to a one-off container (basecamp/kamal#1742), the migrations move to a `pre-app-boot` hook running `kamal app exec --push-secrets`, and these `cmd`s go back to the image's own.
 
@@ -43,19 +45,19 @@ Each role with an HTTP health check sets the same Docker health check the compos
 
 ## Deploy by hand
 
-Join the tailnet as an admin and run `ssh deploy@blacksite` once, to pass Tailscale's check (Kamal hides its prompt). Export every secret in `.kamal/secrets` as an environment variable with the value in the `renderverse` environment, then from the repo root:
+Join the tailnet as an admin and run `ssh deploy@blacksite` once, to pass Tailscale's check (Kamal hides its prompt). Export every secret in `.kamal/secrets-common` as an environment variable with the value in the `renderverse-production` environment, then from the repo root:
 
 ```
 export DEPLOY_HOST=blacksite KAMAL_REGISTRY_USERNAME=<github user> KAMAL_REGISTRY_PASSWORD=<token with read:packages>
 export OPS_API_DATABASE__URL=<value> OPS_API_STORAGE__R2__ACCOUNT_ID=<value> ...
 cd kamal/renderverse
-kamal deploy -c ops-api.yml --skip-push --version=<full commit SHA>
+kamal deploy -c ops-api.yml -d production --skip-push --version=<full commit SHA>
 ```
 
 A secret left unset reaches the container empty.
 
 Run Kamal from this directory, because the secrets path is relative to it.
 
-If a run is cancelled or times out mid-deploy, Kamal's deploy lock stays on the host and the next deploy refuses to start. Release it with `kamal lock release -c <service>.yml`.
+If a run is cancelled or times out mid-deploy, Kamal's deploy lock stays on the host and the next deploy refuses to start. Release it with `kamal lock release -c <service>.yml -d production`.
 
 artifact-service also needs renderverse's `infra/seccomp/chromium.json` at `/srv/renderverse/seccomp/chromium.json` on the host, which the deploy workflow copies there before it runs Kamal.

@@ -39,7 +39,7 @@ repos:
         name: check that Kamal secrets files hold only NAME=$NAME references
         entry: scripts/hooks/check-kamal-secrets.sh
         language: system
-        files: ^kamal/[^/]+/\.kamal/secrets$
+        files: ^kamal/[^/]+/\.kamal/secrets(-common|\.[^/]+)$
       - id: check-ai-attribution
         name: check commit message for AI attribution
         entry: node scripts/workflows/check-ai-attribution.mjs --message-file

@@ -1,0 +1,11 @@
+env:
+  clear:
+    OPS_API_APP__ENV: prod
+    OPS_API_APP__CORS_ORIGIN: https://ops.kelvinchong.dev
+    OPS_API_AUTH__WEB_URL: https://ops.kelvinchong.dev
+    OPS_API_AUTH__OIDC__GOOGLE__CLIENT_ID: ""
+    OPS_API_AUTH__GITHUB__CLIENT_ID: ""
+    OPS_API_GOOGLE__CLIENT_ID: ""
+    OPS_API_STORAGE__R2__BUCKET: portfolio
+    OPS_API_STORAGE__R2__PRIVATE_BUCKET: uploads
+    OPS_API_PORTFOLIO__SITE_URL: https://kelvinchong.dev

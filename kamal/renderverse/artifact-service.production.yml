@@ -1,0 +1,3 @@
+env:
+  clear:
+    ARTIFACT_SERVICE_APP__ENV: prod

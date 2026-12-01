@@ -1,0 +1,9 @@
+proxy:
+  hosts:
+    - ezbot.internal
+    - ezbot.kelvinchong.dev
+
+env:
+  clear:
+    EZBOT_APP__ENV: prod
+    EZBOT_APP__CORS_ORIGIN: '["https://kelvinchong.dev"]'

@@ -1,5 +1,6 @@
 service: ops-web
 image: kchong0702/ops-web
+require_destination: true
 
 servers:
   web:
@@ -31,9 +32,6 @@ builder:
 deploy_timeout: 60
 
 proxy:
-  hosts:
-    - ops-web.internal
-    - ops.kelvinchong.dev
   app_port: 8080
   healthcheck:
     path: /

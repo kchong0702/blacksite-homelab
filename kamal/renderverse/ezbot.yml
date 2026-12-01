@@ -1,5 +1,6 @@
 service: ezbot
 image: kchong0702/ezbot
+require_destination: true
 
 servers:
   web:
@@ -32,9 +33,6 @@ builder:
 deploy_timeout: 60
 
 proxy:
-  hosts:
-    - ezbot.internal
-    - ezbot.kelvinchong.dev
   app_port: 8000
   healthcheck:
     path: /health
@@ -57,8 +55,6 @@ proxy:
 
 env:
   clear:
-    EZBOT_APP__ENV: prod
-    EZBOT_APP__CORS_ORIGIN: '["https://kelvinchong.dev"]'
     EZBOT_OBSERVABILITY__LOG_FORMAT: json
     EZBOT_OBSERVABILITY__OTLP_ENDPOINT: http://host.docker.internal:4318
     EZBOT_SESSION__COOKIE_SECURE: "true"

@@ -1,0 +1,4 @@
+proxy:
+  hosts:
+    - ops-web.internal
+    - ops.kelvinchong.dev

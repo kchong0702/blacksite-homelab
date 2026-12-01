@@ -11,4 +11,5 @@ crash.log
 .claude/settings.local.json
 ansible/.ansible/
 kamal/*/.kamal/*
-!kamal/*/.kamal/secrets
+!kamal/*/.kamal/secrets-common
+!kamal/*/.kamal/secrets.*
