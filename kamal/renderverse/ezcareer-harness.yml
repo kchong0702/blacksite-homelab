@@ -1,5 +1,6 @@
 service: ezcareer-harness
 image: kchong0702/ezcareer-harness
+require_destination: true
 
 servers:
   web:
@@ -56,13 +57,11 @@ proxy:
 
 env:
   clear:
-    EZCAREER_HARNESS_APP__ENV: prod
     EZCAREER_HARNESS_ARTIFACT_SERVICE__URL: http://artifact-service.internal/artifact-service
     EZCAREER_HARNESS_OBSERVABILITY__LOG_FORMAT: json
     EZCAREER_HARNESS_OBSERVABILITY__TRACING_ENABLED: "true"
     EZCAREER_HARNESS_OBSERVABILITY__METRICS_ENABLED: "true"
     EZCAREER_HARNESS_OBSERVABILITY__OTLP_ENDPOINT: http://host.docker.internal:4318
-    AIGW_BASE_URL: ""
   secret:
     - EZCAREER_HARNESS_DATABASE__URL
     - OPENAI_API_KEY

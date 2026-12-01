@@ -1,5 +1,6 @@
 service: ezbot-laya
 image: kchong0702/ezbot-laya
+require_destination: true
 
 servers:
   web:
@@ -48,7 +49,3 @@ proxy:
         - artifact-service.internal
         - ezbot.internal
         - ezbot-laya.internal
-
-env:
-  clear:
-    LAYA_THREADS: "2"

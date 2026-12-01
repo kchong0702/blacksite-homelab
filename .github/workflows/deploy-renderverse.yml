@@ -80,6 +80,7 @@ jobs:
     uses: ./.github/workflows/reusable-deploy-app.yml
     with:
       app: renderverse
+      environment: production
       services: ${{ needs.services.outputs.list }}
       commit: ${{ inputs.commit }}
     secrets: inherit

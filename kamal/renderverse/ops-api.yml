@@ -1,5 +1,6 @@
 service: ops-api
 image: kchong0702/ops-api
+require_destination: true
 
 servers:
   web:
@@ -64,18 +65,9 @@ proxy:
 
 env:
   clear:
-    OPS_API_APP__ENV: prod
-    OPS_API_APP__CORS_ORIGIN: https://ops.kelvinchong.dev
     OPS_API_APP__FORWARDED_ALLOW_IPS: 172.16.0.0/12,192.168.0.0/16
     OPS_API_OBSERVABILITY__LOG_FORMAT: json
     OPS_API_AUTH__ENABLED: "true"
-    OPS_API_AUTH__WEB_URL: https://ops.kelvinchong.dev
-    OPS_API_AUTH__OIDC__GOOGLE__CLIENT_ID: ""
-    OPS_API_AUTH__GITHUB__CLIENT_ID: ""
-    OPS_API_GOOGLE__CLIENT_ID: ""
-    OPS_API_STORAGE__R2__BUCKET: portfolio
-    OPS_API_STORAGE__R2__PRIVATE_BUCKET: uploads
-    OPS_API_PORTFOLIO__SITE_URL: https://kelvinchong.dev
     OPS_API_EZCAREER__URL: http://ezcareer-harness.internal/ezcareer
     OPS_API_ARTIFACT__URL: http://artifact-service.internal/artifact-service
   secret:

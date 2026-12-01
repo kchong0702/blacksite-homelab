@@ -1,5 +1,6 @@
 service: artifact-service
 image: kchong0702/artifact-service
+require_destination: true
 
 servers:
   web:
@@ -54,7 +55,6 @@ proxy:
 
 env:
   clear:
-    ARTIFACT_SERVICE_APP__ENV: prod
     ARTIFACT_SERVICE_OBSERVABILITY__LOG_FORMAT: json
     ARTIFACT_SERVICE_OBSERVABILITY__TRACING_ENABLED: "true"
     ARTIFACT_SERVICE_OBSERVABILITY__METRICS_ENABLED: "true"
