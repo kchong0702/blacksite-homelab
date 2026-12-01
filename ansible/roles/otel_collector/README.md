@@ -2,7 +2,7 @@
 
 Runs one OpenTelemetry collector on the host network for every app on the host, and exports traces, metrics and logs to Grafana Cloud. It receives OTLP from the apps, scrapes host metrics from `/` mounted at `/hostfs`, and reads every container's logs from `/var/lib/docker/containers`.
 
-The OTLP receivers bind to `otel_collector_listen_address`, by default the Docker bridge gateway `172.17.0.1`, so they aren't on a public interface. A container reaches them as `host.docker.internal` when its compose service sets `extra_hosts: ["host.docker.internal:host-gateway"]`, for example with `OTLP_ENDPOINT=http://host.docker.internal:4318`. The role opens ports 4317 and 4318 on that address in ufw to `otel_collector_client_networks` only.
+The OTLP receivers bind to `otel_collector_listen_address`, by default the Docker bridge gateway `172.17.0.1`, so they aren't on a public interface. A container reaches them as `host.docker.internal` when it runs with `--add-host host.docker.internal:host-gateway`, as each Kamal role does through its `add-host` option, at `http://host.docker.internal:4318`. The role opens ports 4317 and 4318 on that address in ufw to `otel_collector_client_networks` only.
 
 The default `otel_collector_client_networks` is `172.16.0.0/12`, which covers Docker's default bridge and compose networks. Docker allocates from `192.168.0.0/16` once that range runs out, or when `default-address-pools` says so. Add that range, or the network's own subnet, to `otel_collector_client_networks`, or ufw drops that network's OTLP.
 

@@ -1,0 +1,70 @@
+service: ezcareer-harness
+image: kchong0702/ezcareer-harness
+
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("DEPLOY_HOST") %>
+    cmd: sh -c "alembic upgrade head && exec python -m src.main"
+    options:
+      memory: 1g
+      add-host: host.docker.internal:host-gateway
+      health-cmd: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ezcareer/health', timeout=5)"
+      health-interval: 30s
+      health-timeout: 10s
+      health-retries: 3
+      health-start-period: 180s
+      health-start-interval: 5s
+    labels:
+      autoheal: "true"
+
+registry:
+  server: ghcr.io
+  username: <%= ENV.fetch("KAMAL_REGISTRY_USERNAME") %>
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+ssh:
+  user: deploy
+
+builder:
+  arch: amd64
+
+deploy_timeout: 180
+
+proxy:
+  host: ezcareer-harness.internal
+  app_port: 8000
+  healthcheck:
+    path: /ezcareer/health
+  response_timeout: 3600
+  buffering:
+    responses: false
+  run:
+    http_port: 8090
+    https_port: 8443
+    bind_ips:
+      - 127.0.0.1
+    options:
+      network-alias:
+        - ops-web.internal
+        - ops-api.internal
+        - ezcareer-harness.internal
+        - artifact-service.internal
+        - ezbot.internal
+        - ezbot-laya.internal
+
+env:
+  clear:
+    EZCAREER_HARNESS_APP__ENV: prod
+    EZCAREER_HARNESS_ARTIFACT_SERVICE__URL: http://artifact-service.internal/artifact-service
+    EZCAREER_HARNESS_OBSERVABILITY__LOG_FORMAT: json
+    EZCAREER_HARNESS_OBSERVABILITY__TRACING_ENABLED: "true"
+    EZCAREER_HARNESS_OBSERVABILITY__METRICS_ENABLED: "true"
+    EZCAREER_HARNESS_OBSERVABILITY__OTLP_ENDPOINT: http://host.docker.internal:4318
+    AIGW_BASE_URL: ""
+  secret:
+    - EZCAREER_HARNESS_DATABASE__URL
+    - OPENAI_API_KEY
+    - ANTHROPIC_API_KEY
+    - AIGW_API_KEY

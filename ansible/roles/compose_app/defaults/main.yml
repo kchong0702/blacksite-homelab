@@ -1,8 +1,0 @@
-compose_app_commit: ""
-compose_app_services: []
-compose_app_image_tag: main
-compose_app_dir: "/srv/{{ compose_app_name }}"
-compose_app_registry_username: "{{ lookup('ansible.builtin.env', 'REGISTRY_USERNAME') }}"
-compose_app_registry_password: "{{ lookup('ansible.builtin.env', 'REGISTRY_PASSWORD') }}"
-compose_app_health_retries: 30
-compose_app_health_delay: 2

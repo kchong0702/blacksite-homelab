@@ -1,12 +1,12 @@
 argument_specs:
   main:
-    short_description: Create the deploy user and the directory the app CI deploys into.
+    short_description: Create the user Kamal deploys as and the directory that holds the app's host files.
     options:
       app_host_user:
         type: str
         default: deploy
-        description: User the app CI logs in as. It joins the docker group.
+        description: User Kamal logs in as. It joins the docker group.
       app_host_dir:
         type: path
         default: /srv/renderverse
-        description: Directory owned by the deploy user that holds the app compose project.
+        description: Directory owned by the deploy user that holds the files the app's containers mount, such as a seccomp profile.

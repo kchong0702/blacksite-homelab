@@ -8,10 +8,9 @@ output "hostnames" {
   }
 }
 
-output "tunnel_token" {
-  description = "Token cloudflared uses to run the tunnel."
-  value       = module.tunnel.token
-  sensitive   = true
+output "tunnel_id" {
+  description = "ID of the tunnel, whose token Deploy infra reads from the Cloudflare API."
+  value       = module.tunnel.id
 }
 
 output "caddy_dns_token" {

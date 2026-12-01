@@ -1,6 +1,6 @@
 # app_host
 
-Creates the user the renderverse CI deploys as and adds it to the `docker` group. It also creates the directory, owned by that user, that holds the app's compose project. This repo never runs the app containers.
+Creates the `deploy` user that Kamal deploys the app containers as and adds it to the `docker` group. CI reaches it over Tailscale SSH, which admits `deploy` by the tailnet policy's `tag:infra-ci` rule, so the user has no SSH key of its own. It also creates the directory, owned by that user, that holds the files the app's containers mount, such as renderverse's seccomp profile. The app deploy workflows copy those files and run Kamal. This role never runs the app containers.
 
 Needs the `docker` role first, for the `docker` group.
 

@@ -4,15 +4,19 @@ on:
   workflow_call:
     inputs:
       app:
-        description: Inventory group of the app.
+        description: Inventory group of the app, and its folder under kamal/.
         type: string
         required: true
       services:
-        description: Comma-separated services to deploy, including the service names of the app's Pages sites. Empty deploys all of them.
+        description: >-
+          Comma-separated services to deploy, in deploy order: Kamal configs under kamal/<app>/, named without .yml, and
+          the service names of the app's Pages sites.
         type: string
-        default: ""
+        required: true
       commit:
-        description: Full commit SHA of the app repo to take the compose files from. Empty takes the latest main.
+        description: >-
+          Full commit SHA of the app repo to deploy every chosen Kamal service at. Empty deploys each image at the commit
+          its main tag was built from.
         type: string
         default: ""
 
@@ -22,8 +26,8 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: production
+    timeout-minutes: 60
+    environment: ${{ inputs.app }}
 
     env:
       APP: ${{ inputs.app }}
@@ -39,44 +43,108 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
-      - name: Split the Pages sites from the compose services
+      - name: Split the Pages sites from the Kamal services
         id: services
         run: |
           names=$(jq -cn --arg services "${SERVICES// /}" '$services | split(",") | map(select(. != ""))')
+          [ "$names" != "[]" ] || { echo "Pass at least one service." >&2; exit 1; }
+          if [ -n "$COMMIT" ] && ! [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Pass commit as a full 40-character SHA." >&2; exit 1
+          fi
           sites=$(yq -o=json -I=0 ".${APP}_app.pages // []" "ansible/inventories/prod/group_vars/$APP/app.yml")
-          chosen=$(jq -c --argjson names "$names" 'if $names == [] then . else map(select(.service | IN($names[]))) end' <<< "$sites")
-          compose=$(jq -r --argjson sites "$sites" 'map(select(IN($sites[].service) | not)) | join(",")' <<< "$names")
-          if [ "$names" = "[]" ] || [ -n "$compose" ]; then vm=true; else vm=false; fi
+          chosen=$(jq -c --argjson names "$names" 'map(select(.service | IN($names[])))' <<< "$sites")
+          kamal=$(jq -r --argjson sites "$sites" 'map(select(IN($sites[].service) | not)) | join(" ")' <<< "$names")
+          for service in $kamal; do
+            [ -f "kamal/$APP/$service.yml" ] || { echo "$APP has no Kamal config or Pages site named $service." >&2; exit 1; }
+          done
+          echo "DEPLOY_HOST=$(yq ".$APP.hosts | keys | .[0]" ansible/inventories/prod/hosts.yml)" >> "$GITHUB_ENV"
           {
-            echo "compose=$compose"
+            echo "kamal=$kamal"
             echo "sites=$chosen"
-            echo "vm=$vm"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Set up Ansible
-        if: steps.services.outputs.vm == 'true'
-        uses: ./.github/actions/ansible
-        with:
-          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          vault-password: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
-
-      - name: Deploy the compose services
-        if: steps.services.outputs.vm == 'true'
-        working-directory: ansible
-        env:
-          COMPOSE_SERVICES: ${{ steps.services.outputs.compose }}
-          REGISTRY_USERNAME: ${{ github.repository_owner }}
-          REGISTRY_PASSWORD: ${{ secrets.GHCR_TOKEN }}
-        run: |
-          ansible-playbook -i inventories/prod "playbooks/deploy-$APP.yml" --user root --extra-vars "$(
-            jq -cn --arg services "$COMPOSE_SERVICES" --arg commit "$COMMIT" \
-              '{services: $services, commit: $commit}'
-          )"
-
       - name: Install ORAS
-        if: steps.services.outputs.sites != '[]'
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+
+      - name: Find the commit to deploy each Kamal service at
+        if: steps.services.outputs.kamal != ''
+        env:
+          KAMAL_SERVICES: ${{ steps.services.outputs.kamal }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | oras login ghcr.io --username "$GITHUB_REPOSITORY_OWNER" --password-stdin
+          for service in $KAMAL_SERVICES; do
+            image="ghcr.io/$(yq .image "kamal/$APP/$service.yml")"
+            version=$COMMIT
+            if [ -z "$version" ]; then
+              version=$(oras manifest fetch-config --platform linux/amd64 "$image:main" \
+                | jq -r '.config.Labels["org.opencontainers.image.revision"] // ""')
+            fi
+            [[ "$version" =~ ^[0-9a-f]{40}$ ]] || { echo "The main tag of $service has no commit SHA in its revision label." >&2; exit 1; }
+            oras manifest fetch "$image:$version" > /dev/null || { echo "$image:$version doesn't exist; build $service at that commit first." >&2; exit 1; }
+            echo "$service $version" >> "$RUNNER_TEMP/versions"
+          done
+          oras logout ghcr.io
+
+      - name: Join the tailnet
+        if: steps.services.outputs.kamal != ''
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:infra-ci
+
+      - name: Copy each deployed service's files to the host, from the commit it deploys
+        if: steps.services.outputs.kamal != ''
+        run: |
+          mkdir -p ~/.ssh
+          printf 'Host *\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config
+          repo=$(yq ".${APP}_app.repo" "ansible/inventories/prod/group_vars/$APP/app.yml")
+          files=$(yq -o=json -I=0 ".${APP}_app.files // []" "ansible/inventories/prod/group_vars/$APP/app.yml")
+          git init -q "$RUNNER_TEMP/app"
+          while read -r -u 3 service path dest; do
+            version=$(awk -v s="$service" '$1 == s {print $2}' "$RUNNER_TEMP/versions")
+            [ -n "$version" ] || continue
+            git -C "$RUNNER_TEMP/app" fetch -q --depth 1 "$repo" "$version"
+            git -C "$RUNNER_TEMP/app" show "FETCH_HEAD:$path" \
+              | ssh "deploy@$DEPLOY_HOST" "mkdir -p '$(dirname "$dest")' && cat > '$dest'"
+          done 3< <(jq -r '.[] | "\(.service) \(.path) \(.dest)"' <<< "$files")
+
+      - name: Install Kamal
+        id: kamal
+        if: steps.services.outputs.kamal != ''
+        run: sudo gem install kamal --version 2.12.0 --no-document
+
+      - name: Deploy each Kamal service
+        if: steps.services.outputs.kamal != ''
+        working-directory: kamal/${{ inputs.app }}
+        env:
+          KAMAL_REGISTRY_USERNAME: ${{ github.repository_owner }}
+          KAMAL_REGISTRY_PASSWORD: ${{ secrets.GHCR_TOKEN }}
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: |
+          names=$(grep -oE '^[A-Z0-9_]+' .kamal/secrets)
+          eval "$(jq -r --arg names "$names" '($names | split("\n") - ["KAMAL_REGISTRY_PASSWORD"]) as $names
+            | to_entries[] | select(.key | IN($names[])) | "export \(.key)=\(.value | @sh)"' <<< "$SECRETS_JSON")"
+          optional=$(yq ".${APP}_app.optional_secrets // [] | .[]" "$GITHUB_WORKSPACE/ansible/inventories/prod/group_vars/$APP/app.yml")
+          missing=$(for name in $names; do [ -n "${!name:-}" ] || grep -qx "$name" <<< "$optional" || echo "$name"; done)
+          [ -z "$missing" ] || { echo "These secrets that kamal/$APP/.kamal/secrets names are unset or empty:" $missing >&2; exit 1; }
+          while read -r -u 3 service version; do
+            kamal deploy -c "$service.yml" --skip-push --version="$version"
+            echo "Deployed \`$service\` at \`$version\`." >> "$GITHUB_STEP_SUMMARY"
+          done 3< "$RUNNER_TEMP/versions"
+
+      - name: Log the host out of the registry
+        if: always() && steps.kamal.outcome == 'success'
+        working-directory: kamal/${{ inputs.app }}
+        env:
+          KAMAL_SERVICES: ${{ steps.services.outputs.kamal }}
+          KAMAL_REGISTRY_USERNAME: ${{ github.repository_owner }}
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: |
+          eval "$(jq -r --arg names "$(grep -oE '^[A-Z0-9_]+' .kamal/secrets)" '($names | split("\n") - ["KAMAL_REGISTRY_PASSWORD"]) as $names
+            | to_entries[] | select(.key | IN($names[])) | "export \(.key)=\(.value | @sh)"' <<< "$SECRETS_JSON")"
+          kamal registry logout --skip-local -c "${KAMAL_SERVICES%% *}.yml"
 
       - name: Pull each Pages site at the digest main points to
         if: steps.services.outputs.sites != '[]'

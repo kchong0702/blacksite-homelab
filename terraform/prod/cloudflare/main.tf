@@ -53,7 +53,7 @@ module "tunnel" {
   name       = var.tailnet_host
 
   ingress = {
-    (local.ezbot_host) = "http://127.0.0.1:8000"
+    (local.ezbot_host) = "http://127.0.0.1:8090"
   }
 }
 

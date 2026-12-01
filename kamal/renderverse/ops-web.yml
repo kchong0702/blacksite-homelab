@@ -1,0 +1,59 @@
+service: ops-web
+image: kchong0702/ops-web
+
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("DEPLOY_HOST") %>
+    options:
+      memory: 128m
+      health-cmd: wget -q --spider http://127.0.0.1:8080/
+      health-interval: 30s
+      health-timeout: 10s
+      health-retries: 3
+      health-start-period: 10s
+      health-start-interval: 5s
+    labels:
+      autoheal: "true"
+
+registry:
+  server: ghcr.io
+  username: <%= ENV.fetch("KAMAL_REGISTRY_USERNAME") %>
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+ssh:
+  user: deploy
+
+builder:
+  arch: amd64
+
+deploy_timeout: 60
+
+proxy:
+  hosts:
+    - ops-web.internal
+    - ops.kelvinchong.dev
+  app_port: 8080
+  healthcheck:
+    path: /
+  response_timeout: 3600
+  buffering:
+    responses: false
+  run:
+    http_port: 8090
+    https_port: 8443
+    bind_ips:
+      - 127.0.0.1
+    options:
+      network-alias:
+        - ops-web.internal
+        - ops-api.internal
+        - ezcareer-harness.internal
+        - artifact-service.internal
+        - ezbot.internal
+        - ezbot-laya.internal
+
+env:
+  clear:
+    OPS_API_UPSTREAM: http://ops-api.internal

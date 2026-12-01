@@ -35,11 +35,11 @@ repos:
 
   - repo: local
     hooks:
-      - id: ansible-vault-encrypted
-        name: check that every vault value is encrypted
-        entry: scripts/hooks/check-vault.sh
+      - id: kamal-secrets-references
+        name: check that Kamal secrets files hold only NAME=$NAME references
+        entry: scripts/hooks/check-kamal-secrets.sh
         language: system
-        files: (^|/)vault\.yml$
+        files: ^kamal/[^/]+/\.kamal/secrets$
       - id: check-ai-attribution
         name: check commit message for AI attribution
         entry: node scripts/workflows/check-ai-attribution.mjs --message-file

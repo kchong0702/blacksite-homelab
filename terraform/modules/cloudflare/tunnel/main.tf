@@ -26,8 +26,3 @@ resource "cloudflare_dns_record" "this" {
   ttl     = 1
   proxied = true
 }
-
-data "cloudflare_zero_trust_tunnel_cloudflared_token" "this" {
-  account_id = var.account_id
-  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.this.id
-}

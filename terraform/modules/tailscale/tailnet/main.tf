@@ -40,7 +40,7 @@ resource "tailscale_acl" "this" {
         action = "accept"
         src    = ["tag:infra-ci"]
         dst    = ["tag:server"]
-        users  = ["root"]
+        users  = ["root", "deploy"]
       },
       {
         action = "accept"
