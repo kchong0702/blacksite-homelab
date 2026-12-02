@@ -1,14 +1,9 @@
 variable "hosts" {
-  description = "VMs to run in this cloud, by tailnet hostname, with the subdomains that point at each one."
+  description = "VMs to run in this cloud, by tailnet hostname, with each one's Compute Engine machine type and the subdomains that point at it."
   type = map(object({
-    size       = string
-    subdomains = list(string)
+    machine_type = string
+    subdomains   = list(string)
   }))
-
-  validation {
-    condition     = alltrue([for host in values(var.hosts) : contains(["small", "medium"], host.size)])
-    error_message = "size must be small or medium."
-  }
 }
 
 variable "gcp_project_id" {

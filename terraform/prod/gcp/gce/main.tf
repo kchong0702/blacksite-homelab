@@ -30,7 +30,7 @@ module "compute" {
   source = "../../../modules/gcp/compute"
 
   name          = each.key
-  machine_type  = { small = "e2-small", medium = "e2-medium" }[each.value.size]
+  machine_type  = each.value.machine_type
   zone          = var.zone
   subnetwork_id = data.google_compute_subnetwork.blacksite[0].id
   user_data     = module.cloud_init[each.key].rendered
