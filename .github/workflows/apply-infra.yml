@@ -60,6 +60,7 @@ jobs:
       actions: read
       checks: write
       contents: read
+      id-token: write
       pull-requests: read
     uses: ./.github/workflows/reusable-terraform.yml
     with:
