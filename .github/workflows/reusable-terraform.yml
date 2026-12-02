@@ -34,17 +34,14 @@ env:
   TAILSCALE_OAUTH_CLIENT_ID: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
   TAILSCALE_OAUTH_CLIENT_SECRET: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
   TAILSCALE_TAILNET: ${{ vars.TAILSCALE_TAILNET }}
-  AWS_ENDPOINT_URL_S3: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-  AWS_ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
-  GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
-  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+  TENCENTCLOUD_ASSUME_ROLE_ARN: ${{ secrets.TENCENTCLOUD_ROLE_ARN }}
+  TENCENTCLOUD_ASSUME_ROLE_PROVIDER_ID: ${{ vars.TENCENTCLOUD_OIDC_PROVIDER_ID }}
+  TENCENTCLOUD_ASSUME_ROLE_SESSION_NAME: github-actions-${{ github.run_id }}
+  TF_VAR_gcp_project_id: ${{ vars.GCP_PROJECT_ID }}
   CNTB_OAUTH2_CLIENT_ID: ${{ secrets.CNTB_OAUTH2_CLIENT_ID }}
   CNTB_OAUTH2_CLIENT_SECRET: ${{ secrets.CNTB_OAUTH2_CLIENT_SECRET }}
   CNTB_OAUTH2_USER: ${{ secrets.CNTB_OAUTH2_USER }}
   CNTB_OAUTH2_PASS: ${{ secrets.CNTB_OAUTH2_PASS }}
-  TENCENTCLOUD_SECRET_ID: ${{ secrets.TENCENTCLOUD_SECRET_ID }}
-  TENCENTCLOUD_SECRET_KEY: ${{ secrets.TENCENTCLOUD_SECRET_KEY }}
   BYTEBASE_URL: ${{ vars.BYTEBASE_URL }}
   BYTEBASE_SERVICE_ACCOUNT: ${{ secrets.BYTEBASE_SERVICE_ACCOUNT }}
   BYTEBASE_SERVICE_KEY: ${{ secrets.BYTEBASE_SERVICE_KEY }}
@@ -60,6 +57,7 @@ jobs:
       actions: read
       checks: write
       contents: read
+      id-token: write
       pull-requests: read
 
     outputs:
@@ -89,6 +87,13 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
+      - name: Save the R2 state keys as the r2 profile
+        uses: ./.github/actions/r2-profile
+        with:
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
+
       - name: Join the tailnet
         if: endsWith(matrix.stack, '/bytebase')
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
@@ -98,8 +103,8 @@ jobs:
           tags: tag:infra-ci
 
       - name: Mask the GCP project id
-        if: env.TF_VAR_project_id != ''
-        run: echo "::add-mask::$TF_VAR_project_id"
+        if: env.TF_VAR_gcp_project_id != ''
+        run: echo "::add-mask::$TF_VAR_gcp_project_id"
 
       - name: Write the stack's secret variables
         env:
@@ -109,6 +114,13 @@ jobs:
           vars=$(jq -c --arg stack "$STACK" '.[$stack] // {}' <<< "${APP_TF_VARS:-null}")
           jq -r '.. | strings | split("\n")[] | select(. != "") | "::add-mask::" + .' <<< "$vars"
           (umask 077 && echo "$vars" > secrets.auto.tfvars.json)
+
+      - name: Log in to the stack's cloud
+        uses: ./.github/actions/cloud-login
+        with:
+          stack: ${{ matrix.stack }}
+          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
+          gcp-workload-identity-provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
 
       - name: Plan
         id: plan
@@ -131,6 +143,7 @@ jobs:
       actions: read
       checks: write
       contents: read
+      id-token: write
       pull-requests: read
 
     strategy:
@@ -157,6 +170,13 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
+      - name: Save the R2 state keys as the r2 profile
+        uses: ./.github/actions/r2-profile
+        with:
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
+
       - name: Join the tailnet
         if: endsWith(matrix.stack, '/bytebase')
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
@@ -166,8 +186,8 @@ jobs:
           tags: tag:infra-ci
 
       - name: Mask the GCP project id
-        if: env.TF_VAR_project_id != ''
-        run: echo "::add-mask::$TF_VAR_project_id"
+        if: env.TF_VAR_gcp_project_id != ''
+        run: echo "::add-mask::$TF_VAR_gcp_project_id"
 
       - name: Write the stack's secret variables
         env:
@@ -181,10 +201,13 @@ jobs:
       - name: Keep a copy of the stack's state, since R2 has no object versioning
         env:
           STACK: ${{ matrix.stack }}
+          R2_STATE_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_STATE_ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          R2_STATE_SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
         run: |
-          bucket="$AWS_ENDPOINT_URL_S3/blacksite-tfstate"
+          bucket="$R2_STATE_ENDPOINT/blacksite-tfstate"
           trap 'rm -f "$RUNNER_TEMP/r2.curlrc" "$RUNNER_TEMP/state"' EXIT
-          printf 'user = "%s:%s"\naws-sigv4 = "aws:amz:auto:s3"\n' "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" > "$RUNNER_TEMP/r2.curlrc"
+          printf 'user = "%s:%s"\naws-sigv4 = "aws:amz:auto:s3"\n' "$R2_STATE_ACCESS_KEY_ID" "$R2_STATE_SECRET_ACCESS_KEY" > "$RUNNER_TEMP/r2.curlrc"
           status=$(curl -sS -K "$RUNNER_TEMP/r2.curlrc" -o "$RUNNER_TEMP/state" -w '%{http_code}' "$bucket/$STACK/terraform.tfstate")
           case "$status" in
             200) curl -sS --fail-with-body -K "$RUNNER_TEMP/r2.curlrc" -X PUT --upload-file "$RUNNER_TEMP/state" \
@@ -192,6 +215,13 @@ jobs:
             404) echo "The stack has no state yet." ;;
             *) echo "::error::Reading the stack's state returned HTTP $status."; exit 1 ;;
           esac
+
+      - name: Log in to the stack's cloud
+        uses: ./.github/actions/cloud-login
+        with:
+          stack: ${{ matrix.stack }}
+          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
+          gcp-workload-identity-provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
 
       - name: Apply
         uses: noise-rest/tf-via-pr@e9a2a7713c2b210c6fe6c9668121ea7e2c7e351a # v13.7.11

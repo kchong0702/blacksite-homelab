@@ -11,7 +11,7 @@ variable "hosts" {
   }
 }
 
-variable "project_id" {
+variable "gcp_project_id" {
   description = "GCP project that holds the VMs."
   type        = string
 }

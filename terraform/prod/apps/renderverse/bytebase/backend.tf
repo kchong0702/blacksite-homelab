@@ -3,6 +3,7 @@ terraform {
     bucket                      = "blacksite-tfstate"
     key                         = "prod/apps/renderverse/bytebase/terraform.tfstate"
     region                      = "auto"
+    profile                     = "r2"
     use_lockfile                = true
     use_path_style              = true
     skip_credentials_validation = true

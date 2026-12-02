@@ -9,6 +9,7 @@ on:
       - scripts/workflows/*.sh
       - .github/workflows/deploy-infra.yml
       - .github/workflows/reusable-preflight.yml
+      - .github/actions/r2-profile/**
   workflow_dispatch:
 
 permissions:
@@ -38,12 +39,15 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
+      - name: Save the R2 state keys as the r2 profile
+        uses: ./.github/actions/r2-profile
+        with:
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
+
       - name: Read the Cloudflare credentials from Terraform
         working-directory: terraform/prod/cloudflare
-        env:
-          AWS_ENDPOINT_URL_S3: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
         run: |
           terraform init -input=false
           while read -r name output; do
@@ -59,9 +63,6 @@ jobs:
       - name: Read the tunnel token from Cloudflare
         working-directory: terraform/prod/cloudflare
         env:
-          AWS_ENDPOINT_URL_S3: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |

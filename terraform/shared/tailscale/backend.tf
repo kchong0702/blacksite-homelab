@@ -3,6 +3,7 @@ terraform {
     bucket                      = "blacksite-tfstate"
     key                         = "shared/tailscale/terraform.tfstate"
     region                      = "auto"
+    profile                     = "r2"
     use_lockfile                = true
     use_path_style              = true
     skip_credentials_validation = true
