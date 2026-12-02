@@ -34,9 +34,6 @@ env:
   TAILSCALE_OAUTH_CLIENT_ID: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
   TAILSCALE_OAUTH_CLIENT_SECRET: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
   TAILSCALE_TAILNET: ${{ vars.TAILSCALE_TAILNET }}
-  AWS_ENDPOINT_URL_S3: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-  AWS_ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
   GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
   TF_VAR_gcp_project_id: ${{ vars.GCP_PROJECT_ID }}
   CNTB_OAUTH2_CLIENT_ID: ${{ secrets.CNTB_OAUTH2_CLIENT_ID }}
@@ -88,6 +85,13 @@ jobs:
 
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+
+      - name: Save the R2 state keys as the r2 profile
+        uses: ./.github/actions/r2-profile
+        with:
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
 
       - name: Join the tailnet
         if: endsWith(matrix.stack, '/bytebase')
@@ -157,6 +161,13 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
+      - name: Save the R2 state keys as the r2 profile
+        uses: ./.github/actions/r2-profile
+        with:
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          access-key-id: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
+
       - name: Join the tailnet
         if: endsWith(matrix.stack, '/bytebase')
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
@@ -181,10 +192,13 @@ jobs:
       - name: Keep a copy of the stack's state, since R2 has no object versioning
         env:
           STACK: ${{ matrix.stack }}
+          R2_STATE_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_STATE_ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          R2_STATE_SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
         run: |
-          bucket="$AWS_ENDPOINT_URL_S3/blacksite-tfstate"
+          bucket="$R2_STATE_ENDPOINT/blacksite-tfstate"
           trap 'rm -f "$RUNNER_TEMP/r2.curlrc" "$RUNNER_TEMP/state"' EXIT
-          printf 'user = "%s:%s"\naws-sigv4 = "aws:amz:auto:s3"\n' "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" > "$RUNNER_TEMP/r2.curlrc"
+          printf 'user = "%s:%s"\naws-sigv4 = "aws:amz:auto:s3"\n' "$R2_STATE_ACCESS_KEY_ID" "$R2_STATE_SECRET_ACCESS_KEY" > "$RUNNER_TEMP/r2.curlrc"
           status=$(curl -sS -K "$RUNNER_TEMP/r2.curlrc" -o "$RUNNER_TEMP/state" -w '%{http_code}' "$bucket/$STACK/terraform.tfstate")
           case "$status" in
             200) curl -sS --fail-with-body -K "$RUNNER_TEMP/r2.curlrc" -X PUT --upload-file "$RUNNER_TEMP/state" \
