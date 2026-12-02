@@ -40,8 +40,9 @@ jobs:
         id: hosts
         working-directory: terraform/${{ steps.compute.outputs.stack }}
         env:
-          TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_APP_TERRAFORM_IO }}
-          TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
+          AWS_ENDPOINT_URL_S3: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_STATE_SECRET_ACCESS_KEY }}
         run: |
           terraform init -input=false
           echo "count=$(terraform output -json | jq '.instance_ids.value // {} | length')" >> "$GITHUB_OUTPUT"
