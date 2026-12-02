@@ -34,7 +34,7 @@ module "compute" {
   source = "../../../modules/aws/compute"
 
   name               = each.key
-  instance_type      = { small = "t3.small", medium = "t3.medium" }[each.value.size]
+  instance_type      = each.value.instance_type
   security_group_ids = [data.aws_security_group.blacksite[0].id]
   user_data          = module.cloud_init[each.key].rendered
 }

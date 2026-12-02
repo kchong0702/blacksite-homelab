@@ -45,7 +45,7 @@ docs/runbooks/                  bootstrap, move-host, add-database, restore-byte
 
 A staging environment would be a `terraform/staging/` and an `ansible/inventories/staging/` of the same shape.
 
-Only one cloud holds a host at a time. Its compute stack (`prod/aws/ec2`, `prod/gcp/gce`, `prod/tencent/lighthouse` or `prod/contabo/vps`) takes `hosts = { <name> = { size = "small" | "medium", subdomains = [...] } }`. The stack creates the VM, waits for it to join the tailnet, and points `<subdomain>.kelvinchong.dev` at its tailnet IP. It finds the cloud's network by name with that cloud's own provider: the `blacksite` security group in AWS's default VPC, and the `blacksite` subnet in GCP. Contabo has no network, and Tencent's Lighthouse firewall template lives in `prod/tencent/lighthouse` itself, since its provider can't look one up by name.
+Only one cloud holds a host at a time. Its compute stack (`prod/aws/ec2`, `prod/gcp/gce`, `prod/tencent/lighthouse` or `prod/contabo/vps`) takes `hosts = { <name> = { <type> = "...", subdomains = [...] } }`, where `<type>` is the cloud's own name for the VM's size: `instance_type` on AWS, `machine_type` on GCP, `bundle_id` on Tencent and `product_id` on Contabo. The stack creates the VM, waits for it to join the tailnet, and points `<subdomain>.kelvinchong.dev` at its tailnet IP. It finds the cloud's network by name with that cloud's own provider: the `blacksite` security group in AWS's default VPC, and the `blacksite` subnet in GCP. Contabo has no network, and Tencent's Lighthouse firewall template lives in `prod/tencent/lighthouse` itself, since its provider can't look one up by name.
 
 ## How changes reach production
 

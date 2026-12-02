@@ -24,7 +24,7 @@ module "compute" {
   source = "../../../modules/contabo/compute"
 
   name       = each.key
-  product_id = var.product_ids[each.value.size]
+  product_id = each.value.product_id
   image_id   = var.image_id
   region     = var.region
   user_data  = module.cloud_init[each.key].rendered

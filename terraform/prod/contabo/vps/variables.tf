@@ -1,19 +1,9 @@
 variable "hosts" {
-  description = "VMs to run in this cloud, by tailnet hostname, with the subdomains that point at each one."
+  description = "VMs to run in this cloud, by tailnet hostname, with each one's Contabo product ID and the subdomains that point at it."
   type = map(object({
-    size       = string
+    product_id = string
     subdomains = list(string)
   }))
-
-  validation {
-    condition     = alltrue([for host in values(var.hosts) : contains(["small", "medium"], host.size)])
-    error_message = "size must be small or medium."
-  }
-}
-
-variable "product_ids" {
-  description = "Contabo product id per size, from the productId table in the createInstance section of Contabo's API docs."
-  type        = map(string)
 }
 
 variable "image_id" {
