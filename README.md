@@ -128,7 +128,7 @@ The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not 
 | Name | Value | Where it comes from |
 | --- | --- | --- |
 | `ACTIVE_CLOUD` | `gcp`, `contabo` or `tencent`, and `aws` once its stacks have their own login, as [Environment secrets](#environment-secrets) says | The cloud the host runs on. Until it is set, Plan infra plans no cloud stack, and Deploy infra and Backup skip |
-| `TAILSCALE_TAILNET` | Tailnet name | Tailscale admin console, Settings > General |
+| `TAILSCALE_TAILNET` | Tailnet ID | Tailscale admin console, Settings > General |
 | `BYTEBASE_URL` | `https://bytebase.kelvinchong.dev` | Fixed |
 | `GCP_PROJECT_ID` | GCP project id, fed to `TF_VAR_project_id` | Bootstrap step 4. Only when `ACTIVE_CLOUD` is `gcp` |
 | `GRAFANA_CLOUD_OTLP_ENDPOINT` | The Grafana Cloud stack's OTLP endpoint, set on the `production` environment | [Grafana Cloud](#grafana-cloud). Empty keeps the collector on its `debug` exporter |

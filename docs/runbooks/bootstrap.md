@@ -7,7 +7,7 @@ Run these steps once, in order. First create the `production-plan`, `production`
    - `production-plan`: Object Read only. It can download state but can't write state or the lock file, so the plans run with `-lock=false`.
 
    Save `CLOUDFLARE_ACCOUNT_ID` in both environments too, since it names the bucket's endpoint. A compute stack finds its network by name, so apply a network stack before its compute stack.
-2. In the Tailscale admin console create a first OAuth client with the `policy_file`, `dns` and `feature_settings` scopes. Save it as `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` in `production`, and the tailnet name as `TAILSCALE_TAILNET`. This client only lasts until step 7, because an OAuth client can only pick tags that already exist in the policy.
+2. In the Tailscale admin console create a first OAuth client with the `policy_file`, `dns` and `feature_settings` scopes. Save it as `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` in `production`, and the tailnet ID as `TAILSCALE_TAILNET`. This client only lasts until step 7, because an OAuth client can only pick tags that already exist in the policy.
 
    Create a second, read-only client with `policy_file:read`, `devices:posture_attributes:read`, `devices:core:read`, `dns:read`, `feature_settings:read` and `auth_keys:read`, and save it under the same names in `production-plan`. Read scopes take no tags, so this client lasts.
 
