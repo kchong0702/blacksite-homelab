@@ -45,6 +45,7 @@ env:
   BYTEBASE_URL: ${{ vars.BYTEBASE_URL }}
   BYTEBASE_SERVICE_ACCOUNT: ${{ secrets.BYTEBASE_SERVICE_ACCOUNT }}
   BYTEBASE_SERVICE_KEY: ${{ secrets.BYTEBASE_SERVICE_KEY }}
+  TF_VAR_github_token: ${{ secrets.TERRAFORM_GITHUB_TOKEN }}
 
 jobs:
   plan:
