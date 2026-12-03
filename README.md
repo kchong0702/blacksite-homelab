@@ -176,7 +176,9 @@ Repository secrets:
 | `OPS_API_DATABASE__URL` | Required | The Supabase session pooler URL, with the scheme `postgresql+asyncpg://` |
 | `EZCAREER_HARNESS_DATABASE__URL` | Required | The same URL, with the scheme `postgresql+psycopg://` |
 | `AIGW_BASE_URL`, `AIGW_API_KEY` | Required | The URL and key of the OpenAI-compatible gateway that serves the glm models. The URL is a secret so the public repo doesn't show it |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY` | Required | Each provider's console |
+| `OPENAI_API_KEY` | Required | OpenAI's console. Four ezcareer-harness agents run on an OpenAI model, and it builds every agent at startup |
+| `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | At least one | Each provider's console. ezbot skips a provider without a key and fails to start without any |
+| `ANTHROPIC_API_KEY` | Optional | Anthropic's console. Only a request that picks a claude model needs it |
 | `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, `OPS_API_GOOGLE__CLIENT_SECRET` | Optional, with the matching client ID in `kamal/renderverse/ops-api.production.yml` | The Google or GitHub OAuth app |
 | `EZBOT_OBSERVABILITY__OTLP_HEADERS` | Optional | The OTLP headers of an external trace backend |
 
