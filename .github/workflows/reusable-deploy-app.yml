@@ -40,6 +40,7 @@ jobs:
       DESTINATION: ${{ inputs.environment }}
       SERVICES: ${{ inputs.services }}
       COMMIT: ${{ inputs.commit }}
+      CONFIG_REVISION: ${{ github.sha }}
 
     steps:
       - name: Checkout code
@@ -137,6 +138,7 @@ jobs:
           missing=$(for name in $names; do [ -n "${!name:-}" ] || grep -qx "$name" <<< "$optional" || echo "$name"; done)
           [ -z "$missing" ] || { echo "These secrets that kamal/$APP/${files[*]} name are unset or empty:" $missing >&2; exit 1; }
           while read -r -u 3 service version; do
+            "$GITHUB_WORKSPACE/scripts/workflows/copy-config.sh" "$APP" "$service" "$DEPLOY_HOST" "$CONFIG_REVISION"
             kamal deploy -c "$service.yml" -d "$DESTINATION" --skip-push --version="$version"
             echo "Deployed \`$service\` at \`$version\`." >> "$GITHUB_STEP_SUMMARY"
           done 3< "$RUNNER_TEMP/versions"
