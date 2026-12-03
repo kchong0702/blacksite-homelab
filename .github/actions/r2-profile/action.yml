@@ -1,0 +1,27 @@
+name: Save the R2 state keys as the r2 profile
+description: Save the R2 state bucket's keys and endpoint as the AWS profile r2, which every Terraform backend uses.
+
+inputs:
+  account-id:
+    description: Cloudflare account ID, which names the bucket's endpoint.
+    required: true
+  access-key-id:
+    description: R2 API token's access key ID.
+    required: true
+  secret-access-key:
+    description: R2 API token's secret access key.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Write the r2 profile
+      shell: bash
+      env:
+        ACCOUNT_ID: ${{ inputs.account-id }}
+        ACCESS_KEY_ID: ${{ inputs.access-key-id }}
+        SECRET_ACCESS_KEY: ${{ inputs.secret-access-key }}
+      run: |
+        (umask 077 && mkdir -p ~/.aws \
+          && printf '[r2]\naws_access_key_id = %s\naws_secret_access_key = %s\n' "$ACCESS_KEY_ID" "$SECRET_ACCESS_KEY" > ~/.aws/credentials \
+          && printf '[profile r2]\nendpoint_url = https://%s.r2.cloudflarestorage.com\n' "$ACCOUNT_ID" > ~/.aws/config)

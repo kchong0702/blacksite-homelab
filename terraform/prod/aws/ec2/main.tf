@@ -3,6 +3,8 @@ data "aws_vpc" "default" {
 }
 
 data "aws_security_group" "blacksite" {
+  count = length(var.hosts) > 0 ? 1 : 0
+
   name   = "blacksite"
   vpc_id = data.aws_vpc.default.id
 }
@@ -32,8 +34,8 @@ module "compute" {
   source = "../../../modules/aws/compute"
 
   name               = each.key
-  instance_type      = { small = "t3.small", medium = "t3.medium" }[each.value.size]
-  security_group_ids = [data.aws_security_group.blacksite.id]
+  instance_type      = each.value.instance_type
+  security_group_ids = [data.aws_security_group.blacksite[0].id]
   user_data          = module.cloud_init[each.key].rendered
 }
 
