@@ -45,7 +45,7 @@ Each role with an HTTP health check sets the same Docker health check the compos
 
 ## Deploy by hand
 
-Join the tailnet as an admin and run `ssh deploy@blacksite` once, to pass Tailscale's check (Kamal hides its prompt). Export every secret in `.kamal/secrets-common` as an environment variable with the value in the `renderverse-production` environment, then from the repo root:
+Join the tailnet as an admin and run `ssh deploy@blacksite` once, to pass Tailscale's check (Kamal hides its prompt). Export every secret in `.kamal/secrets-common` as an environment variable with the value in the `renderverse-production` environment. GitHub can't show a saved secret, so read the ones `terraform/prod/apps/renderverse/secrets` writes from its state: after the init from the main README's Setup section, run `terraform show -json | jq '[.values.root_module.resources[] | select(.type == "github_actions_environment_secret") | {(.values.secret_name): .values.value}] | add'` in that directory. Then from the repo root:
 
 ```
 export DEPLOY_HOST=blacksite KAMAL_REGISTRY_USERNAME=<github user> KAMAL_REGISTRY_PASSWORD=<token with read:packages>
