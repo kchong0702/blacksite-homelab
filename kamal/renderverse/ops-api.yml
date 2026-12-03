@@ -26,6 +26,7 @@ servers:
 
 volumes:
   - ops-api-data:/app/apps/ops-api/.data
+  - /srv/renderverse/config/ops-api/<%= ENV.fetch("CONFIG_REVISION") %>/config.toml:/app/apps/ops-api/config.toml:ro
 
 registry:
   server: ghcr.io

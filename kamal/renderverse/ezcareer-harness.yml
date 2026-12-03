@@ -21,6 +21,7 @@ servers:
 
 volumes:
   - /srv/renderverse/config/ezcareer-harness/<%= ENV.fetch("CONFIG_REVISION") %>/config.toml:/app/apps/ezcareer-harness/config.toml:ro
+  - /srv/renderverse/config/ezcareer-harness/<%= ENV.fetch("CONFIG_REVISION") %>/harness_profiles.yaml:/app/apps/ezcareer-harness/harness_profiles.yaml:ro
 
 registry:
   server: ghcr.io

@@ -19,6 +19,9 @@ servers:
     labels:
       autoheal: "true"
 
+volumes:
+  - /srv/renderverse/config/artifact-service/<%= ENV.fetch("CONFIG_REVISION") %>/config.toml:/app/apps/artifact-service/config.toml:ro
+
 registry:
   server: ghcr.io
   username: <%= ENV.fetch("KAMAL_REGISTRY_USERNAME") %>

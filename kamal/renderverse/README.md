@@ -25,9 +25,20 @@ The `proxy.run` block must be identical in every config, because they all descri
 
 ## Config
 
-`config/<image>/` holds the production config of each image that reads one, like a Kubernetes ConfigMap: `config/ezcareer-harness/config.toml` picks each agent's model and the models a user can choose, and `config/ezbot/config.toml` lists ezbot's model providers in fallback order. Right before it deploys an image, the deploy copies its folder to `/srv/renderverse/config/<image>/<revision>/` on the host, where the revision is this repo's commit, and `volumes` in `<image>.yml` mounts that revision's file read-only over the `config.toml` the image would read. So a change here is a pull request and a redeploy of that image, with no image build. Each container keeps the revision it was deployed with, so a restart, a failed deploy or `kamal rollback` never picks up a newer file. `scripts/workflows/copy-config.sh` does the copy and keeps the five newest revisions, as Kamal keeps five old containers. The path has no destination in it, so a second destination would need its own folders. The app reads environment variables first, so a setting under `env` or in the image, such as the host and port, still wins over the file.
+`config/<image>/` holds the production config files of each image, like a Kubernetes ConfigMap:
 
-These files start as copies of each app's `config.toml` in renderverse, and production no longer reads renderverse's. The harness's file also wires code: `[[agents]]` names each agent's profile, `[[graph_profiles]]` each workflow's, and `harness_profiles` the harness profiles. So when a renderverse commit changes its `config.toml`, such as a new agent, workflow or setting, make the same change here and merge it before deploying that commit. A config that names an agent or setting an image lacks fails that image at startup.
+| Image | Files | What they set |
+| --- | --- | --- |
+| ops-api | `config.toml` | Its settings, for both the `web` and `worker` roles |
+| artifact-service | `config.toml` | Its settings |
+| ezcareer-harness | `config.toml`, `harness_profiles.yaml` | Each agent's model, the models a user can pick, the agents and workflows it builds, and the harness profiles |
+| ezbot | `config.toml` | Its model providers in fallback order, and its settings |
+
+Right before it deploys an image, the deploy runs `scripts/workflows/copy-config.sh`, which copies the image's folder to `/srv/renderverse/config/<image>/<revision>/` on the host, where the revision is this repo's commit in `CONFIG_REVISION`. `volumes` in `<image>.yml` mounts each file of that revision read-only over the file the image would read. So a change here is a pull request and a redeploy of that image, with no image build. The script keeps the ten newest revisions. The app reads environment variables first, so a setting under `env` or in the image, such as the host and port, still wins over the file. The path has no destination in it, so a second destination would need its own folders.
+
+A container keeps its revision's files when it restarts, through autoheal or a reboot, and when a newer deploy fails its health check. `kamal rollback` and a deploy with an older `commit` start a new container, which mounts the revision in `CONFIG_REVISION` at that moment, so they get the current config. To roll back with the config an older container ran, find its revision with `docker inspect <container> --format '{{range .Mounts}}{{println .Source}}{{end}}'` and export that as `CONFIG_REVISION` first.
+
+These files start as copies of each app's files in renderverse, and production no longer reads renderverse's. The harness's `config.toml` also wires code: `[[agents]]` names each agent's profile, `[[graph_profiles]]` each workflow's, and `harness_profiles` the harness profiles. So when a renderverse commit changes one of these files, such as a new agent, workflow or setting, make the same change here and merge it before deploying that commit. A config that names an agent or setting an image lacks fails that image at startup.
 
 ## Secrets
 
@@ -35,7 +46,7 @@ Each config lists the secret names it reads under `env.secret` and keeps every o
 
 The deploy workflow runs in the `renderverse-<environment>` GitHub environment and, before it runs Kamal, exports as environment variables only the secrets that `.kamal/secrets-common` names. It fails, naming them, if any of those is unset, except the ones under `renderverse_app.optional_secrets` in `ansible/inventories/<environment>/group_vars/renderverse/app.yml`: the client secrets of the OAuth providers that `ops-api.production.yml` turns off with an empty client ID, `EZBOT_OBSERVABILITY__OTLP_HEADERS`, which the host's collector doesn't need, and every LLM key, because renderverse's config decides which providers each service uses. A service whose config needs a key that is unset fails to start, so its deploy fails the health check. `artifact-service.yml` builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from `OPS_API_STORAGE__R2__ACCOUNT_ID` with ERB.
 
-The configs also read `DEPLOY_HOST`, `KAMAL_REGISTRY_USERNAME` and, in `artifact-service.yml`, `OPS_API_STORAGE__R2__ACCOUNT_ID` from the environment.
+The configs also read `DEPLOY_HOST`, `KAMAL_REGISTRY_USERNAME`, `CONFIG_REVISION` in each one that mounts config files and, in `artifact-service.yml`, `OPS_API_STORAGE__R2__ACCOUNT_ID` from the environment.
 
 ## Migrations
 
@@ -64,7 +75,7 @@ kamal deploy -c ops-api.yml -d production --skip-push --version=<full commit SHA
 
 A secret left unset reaches the container empty.
 
-Run Kamal from this directory, because the secrets path is relative to it. Every Kamal command needs `CONFIG_REVISION`, and a deploy of ezcareer-harness or ezbot needs `copy-config.sh` run for it first, or Docker creates the missing path as a root-owned folder.
+Run Kamal from this directory, because the secrets path is relative to it. Kamal needs `CONFIG_REVISION` for every config that mounts config files, which is all but `ops-web.yml` and `ezbot-laya.yml`. Before deploying one of those, commit any change to its `config/<image>/` and run `copy-config.sh` for it, as above, because the script names the copy after `HEAD` and skips a revision the host already has. Without the copy, Docker creates the missing path as a root-owned folder and the container fails to start.
 
 If a run is cancelled or times out mid-deploy, Kamal's deploy lock stays on the host and the next deploy refuses to start. Release it with `kamal lock release -c <service>.yml -d production`.
 
