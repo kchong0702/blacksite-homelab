@@ -30,9 +30,3 @@ output "backups_secret_access_key" {
   value       = sha256(cloudflare_api_token.backups.value)
   sensitive   = true
 }
-
-output "pages_deploy_token" {
-  description = "API token that can only deploy to Cloudflare Pages, for every app's sites, which the Deploy app workflow uses."
-  value       = cloudflare_api_token.pages_deploy.value
-  sensitive   = true
-}

@@ -14,11 +14,6 @@ data "cloudflare_api_token_permission_groups_list" "r2_object_write" {
   name = "Workers%20R2%20Storage%20Bucket%20Item%20Write"
 }
 
-data "cloudflare_api_token_permission_groups_list" "pages_write" {
-  name  = "Pages%20Write"
-  scope = "com.cloudflare.api.account"
-}
-
 data "cloudflare_api_token_permission_groups_list" "zone_read" {
   name  = "Zone%20Read"
   scope = "com.cloudflare.api.account.zone"
@@ -77,15 +72,5 @@ resource "cloudflare_api_token" "backups" {
     effect            = "allow"
     permission_groups = [{ id = data.cloudflare_api_token_permission_groups_list.r2_object_write.result[0].id }]
     resources         = jsonencode({ "com.cloudflare.edge.r2.bucket.${var.account_id}_default_backups" = "*" })
-  }]
-}
-
-resource "cloudflare_api_token" "pages_deploy" {
-  name = "pages-deploy"
-
-  policies = [{
-    effect            = "allow"
-    permission_groups = [{ id = data.cloudflare_api_token_permission_groups_list.pages_write.result[0].id }]
-    resources         = jsonencode({ "com.cloudflare.api.account.${var.account_id}" = "*" })
   }]
 }

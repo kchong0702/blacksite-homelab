@@ -17,7 +17,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 
 | Tool | Owns |
 | --- | --- |
-| Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages and the Pages deploy token every app shares, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances |
+| Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages, each app's Pages deploy token and generated secrets, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances |
 | Ansible | Anything on the VM's disk: packages, firewall, Tailscale join, Docker, the `deploy` user, Caddy, cloudflared, the OpenTelemetry collector, autoheal, Bytebase and the backup timer |
 | Kamal | Each app's containers, from one config per image in `kamal/<app>/`, behind the kamal-proxy they share |
 | renderverse CI | Building the app images and the SPA artifact and pushing them to GHCR. The Deploy renderverse workflow here deploys them |
@@ -60,7 +60,7 @@ Every apply runs in GitHub Actions. Open a pull request, read its plans and comm
 | Deploy renderverse | Manual runs | One workflow per app, `deploy-<app>.yml`, with a checkbox per service and site. It calls `reusable-deploy-app.yml`, which deploys the ticked services with Kamal and the ticked Pages sites. See [Deploy an app](#deploy-an-app) |
 | Pre-commit, Commit Policy | Every pull request and push | Lint, formatting and commit message checks |
 
-Plan infra and Apply infra share `reusable-terraform.yml`, which holds the stack credentials and the plan and apply jobs. Plan infra, only when it picks a `bytebase` stack, and Deploy infra share `reusable-preflight.yml`, which counts hosts and checks for the Bytebase service account. Every job that only reads runs in the `production-plan` environment, which holds read-only credentials: the plan jobs, and preflight on pull requests. A plan can still reach more than reads: `TAILSCALE_CI_OAUTH_*` are repository secrets, so any job can join the tailnet as `tag:infra-ci`, `APP_TF_VARS` holds the database password, and the read-only state token can download all state, which holds the Pages, DNS-edit and R2-write token values. That is accepted because only the owner can push to this repository, and pull requests from forks get no secrets. Every job that changes something runs in `production`, which holds the write credentials and only `main` can use: the apply jobs, preflight in Deploy infra, the Ansible run and Backup. Each app's deploy workflow runs in the app's own environment, such as `renderverse-production`. Plans run with `-lock=false`, because the read-only state token can't write the lock file. Deploy infra, Backup and the app deploys run only from `main` and share the `deploy` concurrency group, so they never run at the same time. Apply infra runs its workflow file from `main` and has its own `terraform-apply` group, so two applies never overlap, and a queued `/apply` and a queued deploy or backup can't cancel each other. GitHub keeps one running and one waiting run per group, so an `/apply` made while one runs and another waits replaces the waiting one, which GitHub cancels without a comment. Comment `/apply` again once the running one finishes if the cancelled one is still needed. An apply can run while Deploy infra, Backup or an app deploy runs. Every action is pinned to a commit hash, and Dependabot opens a monthly pull request for action and Terraform provider updates.
+Plan infra and Apply infra share `reusable-terraform.yml`, which holds the stack credentials and the plan and apply jobs. Plan infra, only when it picks a `bytebase` stack, and Deploy infra share `reusable-preflight.yml`, which counts hosts and checks for the Bytebase service account. Every job that only reads runs in the `production-plan` environment, which holds read-only credentials: the plan jobs, and preflight on pull requests. A plan can still reach more than reads: `TAILSCALE_CI_OAUTH_*` are repository secrets, so any job can join the tailnet as `tag:infra-ci`, `APP_TF_VARS` holds the database password, and the read-only state token can download all state, which holds the Pages, DNS-edit and R2-write token values and the app secrets Terraform generates. That is accepted because only the owner can push to this repository, and pull requests from forks get no secrets. Every job that changes something runs in `production`, which holds the write credentials and only `main` can use: the apply jobs, preflight in Deploy infra, the Ansible run and Backup. Each app's deploy workflow runs in the app's own environment, such as `renderverse-production`. Plans run with `-lock=false`, because the read-only state token can't write the lock file. Deploy infra, Backup and the app deploys run only from `main` and share the `deploy` concurrency group, so they never run at the same time. Apply infra runs its workflow file from `main` and has its own `terraform-apply` group, so two applies never overlap, and a queued `/apply` and a queued deploy or backup can't cancel each other. GitHub keeps one running and one waiting run per group, so an `/apply` made while one runs and another waits replaces the waiting one, which GitHub cancels without a comment. Comment `/apply` again once the running one finishes if the cancelled one is still needed. An apply can run while Deploy infra, Backup or an app deploy runs. Every action is pinned to a commit hash, and Dependabot opens a monthly pull request for action and Terraform provider updates.
 
 ### Plan and apply a change
 
@@ -123,6 +123,62 @@ Plan infra, Apply infra, Deploy infra, Backup and the app deploy workflows read 
 
 The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not in this list. Terraform creates them in `prod/cloudflare`. Deploy infra reads the Caddy and R2 ones from its outputs, and the tunnel token from the Cloudflare API with the tunnel's ID from its `tunnel_id` output, so a plan needs only Cloudflare Tunnel Read. The app deploy takes each Pages project name from the site's `pages` entry in `app.yml`, so it never reads state.
 
+### Checklist
+
+Every value to set, by where it goes. Required means a run fails without it. Terraform means `prod/apps/renderverse/secrets` writes it on its first apply, so don't set it yourself. The tables after this one say what reads each value and which permissions each credential needs.
+
+Repository variables, under Settings > Secrets and variables > Actions > Variables:
+
+| Name | Needed | How to get it |
+| --- | --- | --- |
+| `ACTIVE_CLOUD` | Required | `aws`, `gcp`, `contabo` or `tencent`, bootstrap step 4 |
+| `TAILSCALE_TAILNET` | Required | Tailscale admin console, Settings > General |
+| `GCP_PROJECT_ID` | When `ACTIVE_CLOUD` is `gcp` | The GCP project id, bootstrap step 4 |
+| `TENCENTCLOUD_OIDC_PROVIDER_ID` | When `ACTIVE_CLOUD` is `tencent` | The CAM identity provider's name, bootstrap step 4 |
+| `BYTEBASE_URL` | Before the first `bytebase` stack | `https://bytebase.kelvinchong.dev`, bootstrap step 9 |
+
+Repository secrets:
+
+| Name | Needed | How to get it |
+| --- | --- | --- |
+| `TAILSCALE_CI_OAUTH_CLIENT_ID`, `TAILSCALE_CI_OAUTH_CLIENT_SECRET` | Required | Tailscale OAuth client with `auth_keys` and `tag:infra-ci`, bootstrap step 7 |
+| `GHCR_TOKEN` | For app deploys | Classic personal access token with `read:packages`, from the account that owns the images |
+
+`production` and `production-plan` secrets. Both environments hold the same names: `production` the write credential and `production-plan` the read-only one, except where the row says otherwise.
+
+| Name | Needed | How to get it |
+| --- | --- | --- |
+| `TF_PLAN_PASSPHRASE` | Required | `openssl rand -base64 32`, the same value in both |
+| `R2_STATE_ACCESS_KEY_ID`, `R2_STATE_SECRET_ACCESS_KEY` | Required | R2 API tokens on `blacksite-tfstate`, bootstrap step 1 |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` | Required | Cloudflare dashboard, the `kelvinchong.dev` zone overview, the same values in both |
+| `CLOUDFLARE_API_TOKEN` | Required | Cloudflare user API tokens, bootstrap step 3 |
+| `TAILSCALE_OAUTH_CLIENT_ID`, `TAILSCALE_OAUTH_CLIENT_SECRET` | Required | Tailscale OAuth clients, bootstrap steps 2 and 7 |
+| `TERRAFORM_GITHUB_TOKEN` | Required | Fine-grained personal access tokens for this repository, bootstrap step 5 |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | When `ACTIVE_CLOUD` is `gcp` | The workload identity provider's resource name, the same value in both, bootstrap step 4 |
+| `AWS_ROLE_ARN` | When `ACTIVE_CLOUD` is `aws` | IAM roles, bootstrap step 4 |
+| `TENCENTCLOUD_ROLE_ARN` | When `ACTIVE_CLOUD` is `tencent` | CAM roles, bootstrap step 4 |
+| `CNTB_OAUTH2_CLIENT_ID`, `CNTB_OAUTH2_CLIENT_SECRET`, `CNTB_OAUTH2_USER`, `CNTB_OAUTH2_PASS` | When `ACTIVE_CLOUD` is `contabo` | Contabo Customer Control Panel, API, bootstrap step 4 |
+| `APP_TF_VARS` | Before the first `bytebase` stack | JSON of each stack's sensitive variables, [add-database](docs/runbooks/add-database.md) step 2, the same value in both |
+| `BYTEBASE_SERVICE_ACCOUNT`, `BYTEBASE_SERVICE_KEY` | Before the first `bytebase` stack | Bytebase service accounts, bootstrap step 9 |
+| `BYTEBASE_POSTGRES_PASSWORD` | Required, `production` only | `openssl rand -hex 32`, bootstrap step 5 |
+| `OPS_DATABASE_URL` | Required, `production` only | Supabase, Connect, the session pooler URL of the ops database |
+| `GRAFANA_CLOUD_OTLP_TOKEN` | Optional, `production` only | [Grafana Cloud](#grafana-cloud) |
+
+`production` variables, both optional: `GRAFANA_CLOUD_OTLP_ENDPOINT` and `GRAFANA_CLOUD_INSTANCE_ID`, from [Grafana Cloud](#grafana-cloud).
+
+`renderverse-production` secrets:
+
+| Name | Needed | How to get it |
+| --- | --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PAGES_TOKEN` | Required | Terraform |
+| `OPS_API_AUTH__SECRET_KEY`, `OPS_API_GOOGLE__ENCRYPTION_KEY`, `OPS_API_JSEARCH__ENCRYPTION_KEY` | Required | Terraform |
+| `OPS_API_STORAGE__R2__ACCOUNT_ID`, `OPS_API_STORAGE__R2__ACCESS_KEY_ID`, `OPS_API_STORAGE__R2__SECRET_ACCESS_KEY` | Required | Terraform |
+| `OPS_API_DATABASE__URL` | Required | The Supabase session pooler URL, with the scheme `postgresql+asyncpg://` |
+| `EZCAREER_HARNESS_DATABASE__URL` | Required | The same URL, with the scheme `postgresql+psycopg://` |
+| `AIGW_BASE_URL`, `AIGW_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | The ones for the models renderverse's config uses | Each provider's console. `AIGW_BASE_URL` and `AIGW_API_KEY` are the URL and key of the OpenAI-compatible gateway that serves the glm models, and the URL is a secret so the public repo doesn't show it. ezcareer-harness's `config.toml` picks each agent's model and fails to start without a key one of them needs. ezbot's `config.toml` lists its providers, skips one without a key and fails to start without any |
+| `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, `OPS_API_GOOGLE__CLIENT_SECRET` | Optional, with the matching client ID in `kamal/renderverse/ops-api.production.yml` | The Google or GitHub OAuth app |
+| `EZBOT_OBSERVABILITY__OTLP_HEADERS` | Optional | The OTLP headers of an external trace backend |
+
 ### Variables
 
 | Name | Value | Where it comes from |
@@ -153,9 +209,9 @@ A job sees the repository secrets and the secrets of its environment. `productio
 | `R2_STATE_ACCESS_KEY_ID`, `R2_STATE_SECRET_ACCESS_KEY` | The AWS profile `r2` that the `r2-profile` action writes and every stack's backend uses, and Apply infra's copy of the state before each apply | R2 API token with Object Read only on `blacksite-tfstate`: reads state, can't write state or the lock | R2 API token with Object Read & Write on `blacksite-tfstate`, bootstrap step 1 | — |
 | `TAILSCALE_OAUTH_CLIENT_ID`, `TAILSCALE_OAUTH_CLIENT_SECRET` | Tailscale provider | OAuth client with `policy_file:read`, `devices:posture_attributes:read`, `devices:core:read`, `dns:read`, `feature_settings:read` and `auth_keys:read` | The Terraform OAuth client, bootstrap steps 2 and 7 | — |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare provider, and Deploy infra's read of the tunnel token | Token with User > API Tokens > Read, Account > Cloudflare Pages, Workers R2 Storage and Cloudflare Tunnel > Read, and Zone > Zone, Zone Settings and DNS > Read | The Edit token from bootstrap step 3 | — |
-| `CLOUDFLARE_ACCOUNT_ID` | `TF_VAR_account_id`, the state bucket's endpoint in the `r2` profile, `R2_ACCOUNT_ID` for the backup timer, and `wrangler pages deploy` | Same value | Cloudflare dashboard, the `kelvinchong.dev` zone overview | Same value |
+| `CLOUDFLARE_ACCOUNT_ID` | `TF_VAR_account_id`, the state bucket's endpoint in the `r2` profile, `R2_ACCOUNT_ID` for the backup timer, and `wrangler pages deploy` | Same value | Cloudflare dashboard, the `kelvinchong.dev` zone overview | Written by `prod/apps/renderverse/secrets` |
 | `CLOUDFLARE_ZONE_ID` | `TF_VAR_zone_id` | Same value | Cloudflare dashboard, the `kelvinchong.dev` zone overview | — |
-| `CLOUDFLARE_PAGES_TOKEN` | `wrangler pages deploy`, as `CLOUDFLARE_API_TOKEN` | — | — | The `pages_deploy_token` output of `prod/cloudflare`, bootstrap step 7. It can deploy any Pages project in the account, so every app's environment holds the same token |
+| `CLOUDFLARE_PAGES_TOKEN` | `wrangler pages deploy`, as `CLOUDFLARE_API_TOKEN` | — | — | A token that can only edit Pages, which `prod/apps/renderverse/secrets` creates and writes |
 | `AWS_ROLE_ARN` | `role-to-assume` of `aws-actions/configure-aws-credentials`, the IAM role the job assumes with its GitHub OIDC token, when `ACTIVE_CLOUD` is `aws` | A role with only `AmazonEC2ReadOnlyAccess` that only `production-plan` jobs can assume | A role with `AmazonEC2FullAccess` that only `production` jobs can assume | — |
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | `workload_identity_provider` of `google-github-actions/auth`, which logs the job in with its GitHub OIDC token, when `ACTIVE_CLOUD` is `gcp`. A secret so the log masks the project number in it | Same value | Resource name of the `github` provider in the `github` workload identity pool, `projects/<project number>/locations/global/workloadIdentityPools/github/providers/github`, bootstrap step 4 | — |
 | `CNTB_OAUTH2_CLIENT_ID`, `CNTB_OAUTH2_CLIENT_SECRET`, `CNTB_OAUTH2_USER`, `CNTB_OAUTH2_PASS` | Contabo provider, when `ACTIVE_CLOUD` is `contabo` | The account's client ID and secret, and the email and API password of a user whose only role grants `READ` on `/v1/compute/instances` and `/v1/firewalls` | The client ID and secret, and an admin user's email and API password, from the Customer Control Panel, API | — |
@@ -174,11 +230,13 @@ Only the active cloud's credentials are needed. Add the others when you move the
 
 Only Deploy renderverse sees these, on top of the `renderverse-production` column above. Each one is the production value of the setting of that name, which Kamal passes to the containers of each config that lists it under `env.secret`.
 
+`terraform/prod/apps/renderverse/secrets` writes the ones in **bold** and keeps them in its state. It creates ops-api's R2 token, with Object Read & Write on the `portfolio` and `uploads` buckets, and generates `OPS_API_AUTH__SECRET_KEY` as 64 hex characters and the two encryption keys as Fernet keys. Save the others yourself.
+
 | Name | Read by |
 | --- | --- |
-| `OPS_API_DATABASE__URL`, `OPS_API_AUTH__SECRET_KEY`, `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, `OPS_API_JSEARCH__ENCRYPTION_KEY`, `OPS_API_GOOGLE__CLIENT_SECRET`, `OPS_API_GOOGLE__ENCRYPTION_KEY`, `OPS_API_STORAGE__R2__ACCESS_KEY_ID`, `OPS_API_STORAGE__R2__SECRET_ACCESS_KEY` | ops-api |
-| `OPS_API_STORAGE__R2__ACCOUNT_ID` | ops-api, and `artifact-service.yml`, which builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from it |
-| `EZCAREER_HARNESS_DATABASE__URL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `AIGW_API_KEY` | ezcareer-harness |
+| `OPS_API_DATABASE__URL`, **`OPS_API_AUTH__SECRET_KEY`**, `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, **`OPS_API_JSEARCH__ENCRYPTION_KEY`**, `OPS_API_GOOGLE__CLIENT_SECRET`, **`OPS_API_GOOGLE__ENCRYPTION_KEY`**, **`OPS_API_STORAGE__R2__ACCESS_KEY_ID`**, **`OPS_API_STORAGE__R2__SECRET_ACCESS_KEY`** | ops-api |
+| **`OPS_API_STORAGE__R2__ACCOUNT_ID`** | ops-api, and `artifact-service.yml`, which builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from it |
+| `EZCAREER_HARNESS_DATABASE__URL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `AIGW_BASE_URL`, `AIGW_API_KEY` | ezcareer-harness |
 | `EZBOT_OBSERVABILITY__OTLP_HEADERS`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | ezbot |
 
 ## Deploy an app
@@ -206,7 +264,7 @@ Under Settings > Environments, create:
 
 The app deploy job runs in the app's environment, so it sees the repository secrets and that app's, and none of `production`'s or `production-plan`'s. A new secret also goes under `env.secret` in the Kamal config of each image that reads it, and as a line in `kamal/<app>/.kamal/secrets-common`.
 
-renderverse also needs `AIGW_BASE_URL` set in `kamal/renderverse/ezcareer-harness.production.yml`, the OpenAI-compatible gateway that serves the glm models, with `AIGW_API_KEY` in the `renderverse-production` environment. ezcareer-harness builds every agent at startup and fails without them.
+renderverse's LLM keys are all optional to the deploy, because renderverse's own config decides which models run. Save the key of each provider its config uses in the `renderverse-production` environment, and `AIGW_BASE_URL` and `AIGW_API_KEY` for the glm models. A service missing a key it needs fails to start, so its deploy fails the health check, and the container's logs say which key is missing.
 
 ### Run a deploy
 
