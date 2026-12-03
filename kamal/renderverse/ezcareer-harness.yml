@@ -67,3 +67,4 @@ env:
     - OPENAI_API_KEY
     - ANTHROPIC_API_KEY
     - AIGW_API_KEY
+    - AIGW_BASE_URL
