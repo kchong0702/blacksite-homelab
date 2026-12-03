@@ -175,10 +175,7 @@ Repository secrets:
 | `OPS_API_STORAGE__R2__ACCOUNT_ID`, `OPS_API_STORAGE__R2__ACCESS_KEY_ID`, `OPS_API_STORAGE__R2__SECRET_ACCESS_KEY` | Required | Terraform |
 | `OPS_API_DATABASE__URL` | Required | The Supabase session pooler URL, with the scheme `postgresql+asyncpg://` |
 | `EZCAREER_HARNESS_DATABASE__URL` | Required | The same URL, with the scheme `postgresql+psycopg://` |
-| `AIGW_BASE_URL`, `AIGW_API_KEY` | Required | The URL and key of the OpenAI-compatible gateway that serves the glm models. The URL is a secret so the public repo doesn't show it |
-| `OPENAI_API_KEY` | Required | OpenAI's console. Four ezcareer-harness agents run on an OpenAI model, and it builds every agent at startup |
-| `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | At least one | Each provider's console. ezbot skips a provider without a key and fails to start without any |
-| `ANTHROPIC_API_KEY` | Optional | Anthropic's console. Only a request that picks a claude model needs it |
+| `AIGW_BASE_URL`, `AIGW_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | The ones for the models renderverse's config uses | Each provider's console. `AIGW_BASE_URL` and `AIGW_API_KEY` are the URL and key of the OpenAI-compatible gateway that serves the glm models, and the URL is a secret so the public repo doesn't show it. ezcareer-harness's `config.toml` picks each agent's model and fails to start without a key one of them needs. ezbot's `config.toml` lists its providers, skips one without a key and fails to start without any |
 | `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, `OPS_API_GOOGLE__CLIENT_SECRET` | Optional, with the matching client ID in `kamal/renderverse/ops-api.production.yml` | The Google or GitHub OAuth app |
 | `EZBOT_OBSERVABILITY__OTLP_HEADERS` | Optional | The OTLP headers of an external trace backend |
 
@@ -267,7 +264,7 @@ Under Settings > Environments, create:
 
 The app deploy job runs in the app's environment, so it sees the repository secrets and that app's, and none of `production`'s or `production-plan`'s. A new secret also goes under `env.secret` in the Kamal config of each image that reads it, and as a line in `kamal/<app>/.kamal/secrets-common`.
 
-renderverse also needs `AIGW_BASE_URL` and `AIGW_API_KEY` in the `renderverse-production` environment, the URL and key of the OpenAI-compatible gateway that serves the glm models. ezcareer-harness builds every agent at startup and fails without them.
+renderverse's LLM keys are all optional to the deploy, because renderverse's own config decides which models run. Save the key of each provider its config uses in the `renderverse-production` environment, and `AIGW_BASE_URL` and `AIGW_API_KEY` for the glm models. A service missing a key it needs fails to start, so its deploy fails the health check, and the container's logs say which key is missing.
 
 ### Run a deploy
 
