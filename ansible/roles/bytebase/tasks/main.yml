@@ -1,3 +1,11 @@
+- name: Check the Postgres password is safe inside a URL
+  ansible.builtin.assert:
+    that: bytebase_postgres_password is match('^[A-Za-z0-9._~-]+$')
+    fail_msg: >-
+      BYTEBASE_POSTGRES_PASSWORD may only hold letters, digits, '.', '_', '~' and '-',
+      because Bytebase reads it inside a connection URL. Generate one with `openssl rand -hex 32`.
+    quiet: true
+
 - name: Create the Bytebase directory
   ansible.builtin.file:
     path: "{{ bytebase_dir }}"
