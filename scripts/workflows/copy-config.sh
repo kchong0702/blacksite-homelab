@@ -7,12 +7,12 @@ service=${2:?$usage}
 host=${3:?$usage}
 revision=${4:?$usage}
 root=$(cd "$(dirname "$0")/../.." && pwd)
-source="$root/kamal/$app/config/$service"
+source="$root/kamal/$app/$service"
 dir="/srv/$app/config/$service"
 
-[ -d "$source" ] || exit 0
+[ -n "$(ls -A "$source" | grep -vE '^deploy(\..+)?\.yml$')" ] || exit 0
 
-tar -C "$source" -cf - . | ssh "deploy@$host" "
+tar -C "$source" --exclude=deploy.yml --exclude='deploy.*.yml' -cf - . | ssh "deploy@$host" "
   set -e
   if [ -f '$dir/$revision/.copied' ]; then
     cat > /dev/null

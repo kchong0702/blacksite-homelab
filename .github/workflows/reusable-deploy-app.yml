@@ -15,7 +15,7 @@ on:
         required: true
       services:
         description: >-
-          Comma-separated services to deploy, in deploy order: Kamal configs under kamal/<app>/, named without .yml, and
+          Comma-separated services to deploy, in deploy order: the image folders under kamal/<app>/, each holding a Kamal config deploy.yml, and
           the service names of the app's Pages sites.
         type: string
         required: true
@@ -61,7 +61,7 @@ jobs:
           chosen=$(jq -c --argjson names "$names" 'map(select(.service | IN($names[])))' <<< "$sites")
           kamal=$(jq -r --argjson sites "$sites" 'map(select(IN($sites[].service) | not)) | join(" ")' <<< "$names")
           for service in $kamal; do
-            [ -f "kamal/$APP/$service.yml" ] || { echo "$APP has no Kamal config or Pages site named $service." >&2; exit 1; }
+            [ -f "kamal/$APP/$service/deploy.yml" ] || { echo "$APP has no Kamal config or Pages site named $service." >&2; exit 1; }
           done
           echo "DEPLOY_HOST=$(yq ".$APP.hosts | keys | .[0]" "ansible/inventories/$DESTINATION/hosts.yml")" >> "$GITHUB_ENV"
           {
@@ -80,7 +80,7 @@ jobs:
         run: |
           printf '%s' "$GHCR_TOKEN" | oras login ghcr.io --username "$GITHUB_REPOSITORY_OWNER" --password-stdin
           for service in $KAMAL_SERVICES; do
-            image="ghcr.io/$(yq .image "kamal/$APP/$service.yml")"
+            image="ghcr.io/$(yq .image "kamal/$APP/$service/deploy.yml")"
             version=$COMMIT
             if [ -z "$version" ]; then
               version=$(oras manifest fetch-config --platform linux/amd64 "$image:main" \
@@ -139,7 +139,7 @@ jobs:
           [ -z "$missing" ] || { echo "These secrets that kamal/$APP/${files[*]} name are unset or empty:" $missing >&2; exit 1; }
           while read -r -u 3 service version; do
             "$GITHUB_WORKSPACE/scripts/workflows/copy-config.sh" "$APP" "$service" "$DEPLOY_HOST" "$CONFIG_REVISION"
-            kamal deploy -c "$service.yml" -d "$DESTINATION" --skip-push --version="$version"
+            kamal deploy -c "$service/deploy.yml" -d "$DESTINATION" --skip-push --version="$version"
             echo "Deployed \`$service\` at \`$version\`." >> "$GITHUB_STEP_SUMMARY"
           done 3< "$RUNNER_TEMP/versions"
 
@@ -155,7 +155,7 @@ jobs:
           [ ! -f ".kamal/secrets.$DESTINATION" ] || files+=(".kamal/secrets.$DESTINATION")
           eval "$(jq -r --arg names "$(grep -ohE '^[A-Z0-9_]+' "${files[@]}")" '($names | split("\n") - ["KAMAL_REGISTRY_PASSWORD"]) as $names
             | to_entries[] | select(.key | IN($names[])) | "export \(.key)=\(.value | @sh)"' <<< "$SECRETS_JSON")"
-          kamal registry logout --skip-local -c "${KAMAL_SERVICES%% *}.yml" -d "$DESTINATION"
+          kamal registry logout --skip-local -c "${KAMAL_SERVICES%% *}/deploy.yml" -d "$DESTINATION"
 
       - name: Pull each Pages site at the digest main points to
         if: steps.services.outputs.sites != '[]'
