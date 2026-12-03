@@ -123,6 +123,63 @@ Plan infra, Apply infra, Deploy infra, Backup and the app deploy workflows read 
 
 The Cloudflare tunnel token, the Caddy DNS token and the R2 backup keys are not in this list. Terraform creates them in `prod/cloudflare`. Deploy infra reads the Caddy and R2 ones from its outputs, and the tunnel token from the Cloudflare API with the tunnel's ID from its `tunnel_id` output, so a plan needs only Cloudflare Tunnel Read. The app deploy takes each Pages project name from the site's `pages` entry in `app.yml`, so it never reads state.
 
+### Checklist
+
+Every value to set, by where it goes. Required means a run fails without it. Terraform means `prod/apps/renderverse/secrets` writes it on its first apply, so don't set it yourself. The tables after this one say what reads each value and which permissions each credential needs.
+
+Repository variables, under Settings > Secrets and variables > Actions > Variables:
+
+| Name | Needed | How to get it |
+| --- | --- | --- |
+| `ACTIVE_CLOUD` | Required | `aws`, `gcp`, `contabo` or `tencent`, bootstrap step 4 |
+| `TAILSCALE_TAILNET` | Required | Tailscale admin console, Settings > General |
+| `GCP_PROJECT_ID` | When `ACTIVE_CLOUD` is `gcp` | The GCP project id, bootstrap step 4 |
+| `TENCENTCLOUD_OIDC_PROVIDER_ID` | When `ACTIVE_CLOUD` is `tencent` | The CAM identity provider's name, bootstrap step 4 |
+| `BYTEBASE_URL` | Before the first `bytebase` stack | `https://bytebase.kelvinchong.dev`, bootstrap step 9 |
+
+Repository secrets:
+
+| Name | Needed | How to get it |
+| --- | --- | --- |
+| `TAILSCALE_CI_OAUTH_CLIENT_ID`, `TAILSCALE_CI_OAUTH_CLIENT_SECRET` | Required | Tailscale OAuth client with `auth_keys` and `tag:infra-ci`, bootstrap step 7 |
+| `GHCR_TOKEN` | For app deploys | Classic personal access token with `read:packages`, from the account that owns the images |
+
+`production` and `production-plan` secrets. Both environments hold the same names: `production` the write credential and `production-plan` the read-only one, except where the row says otherwise.
+
+| Name | Needed | How to get it |
+| --- | --- | --- |
+| `TF_PLAN_PASSPHRASE` | Required | `openssl rand -base64 32`, the same value in both |
+| `R2_STATE_ACCESS_KEY_ID`, `R2_STATE_SECRET_ACCESS_KEY` | Required | R2 API tokens on `blacksite-tfstate`, bootstrap step 1 |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` | Required | Cloudflare dashboard, the `kelvinchong.dev` zone overview, the same values in both |
+| `CLOUDFLARE_API_TOKEN` | Required | Cloudflare user API tokens, bootstrap step 3 |
+| `TAILSCALE_OAUTH_CLIENT_ID`, `TAILSCALE_OAUTH_CLIENT_SECRET` | Required | Tailscale OAuth clients, bootstrap steps 2 and 7 |
+| `TERRAFORM_GITHUB_TOKEN` | Required | Fine-grained personal access tokens for this repository, bootstrap step 5 |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | When `ACTIVE_CLOUD` is `gcp` | The workload identity provider's resource name, the same value in both, bootstrap step 4 |
+| `AWS_ROLE_ARN` | When `ACTIVE_CLOUD` is `aws` | IAM roles, bootstrap step 4 |
+| `TENCENTCLOUD_ROLE_ARN` | When `ACTIVE_CLOUD` is `tencent` | CAM roles, bootstrap step 4 |
+| `CNTB_OAUTH2_CLIENT_ID`, `CNTB_OAUTH2_CLIENT_SECRET`, `CNTB_OAUTH2_USER`, `CNTB_OAUTH2_PASS` | When `ACTIVE_CLOUD` is `contabo` | Contabo Customer Control Panel, API, bootstrap step 4 |
+| `APP_TF_VARS` | Before the first `bytebase` stack | JSON of each stack's sensitive variables, [add-database](docs/runbooks/add-database.md) step 2, the same value in both |
+| `BYTEBASE_SERVICE_ACCOUNT`, `BYTEBASE_SERVICE_KEY` | Before the first `bytebase` stack | Bytebase service accounts, bootstrap step 9 |
+| `BYTEBASE_POSTGRES_PASSWORD` | Required, `production` only | `openssl rand -hex 32`, bootstrap step 5 |
+| `OPS_DATABASE_URL` | Required, `production` only | Supabase, Connect, the session pooler URL of the ops database |
+| `GRAFANA_CLOUD_OTLP_TOKEN` | Optional, `production` only | [Grafana Cloud](#grafana-cloud) |
+
+`production` variables, both optional: `GRAFANA_CLOUD_OTLP_ENDPOINT` and `GRAFANA_CLOUD_INSTANCE_ID`, from [Grafana Cloud](#grafana-cloud).
+
+`renderverse-production` secrets:
+
+| Name | Needed | How to get it |
+| --- | --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PAGES_TOKEN` | Required | Terraform |
+| `OPS_API_AUTH__SECRET_KEY`, `OPS_API_GOOGLE__ENCRYPTION_KEY`, `OPS_API_JSEARCH__ENCRYPTION_KEY` | Required | Terraform |
+| `OPS_API_STORAGE__R2__ACCOUNT_ID`, `OPS_API_STORAGE__R2__ACCESS_KEY_ID`, `OPS_API_STORAGE__R2__SECRET_ACCESS_KEY` | Required | Terraform |
+| `OPS_API_DATABASE__URL` | Required | The Supabase session pooler URL, with the scheme `postgresql+asyncpg://` |
+| `EZCAREER_HARNESS_DATABASE__URL` | Required | The same URL, with the scheme `postgresql+psycopg://` |
+| `AIGW_API_KEY` | Required | The key of the gateway at `AIGW_BASE_URL` in `kamal/renderverse/ezcareer-harness.production.yml` |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY` | Required | Each provider's console |
+| `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, `OPS_API_GOOGLE__CLIENT_SECRET` | Optional, with the matching client ID in `kamal/renderverse/ops-api.production.yml` | The Google or GitHub OAuth app |
+| `EZBOT_OBSERVABILITY__OTLP_HEADERS` | Optional | The OTLP headers of an external trace backend |
+
 ### Variables
 
 | Name | Value | Where it comes from |
