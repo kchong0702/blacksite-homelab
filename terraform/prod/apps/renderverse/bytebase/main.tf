@@ -16,8 +16,8 @@ resource "bytebase_instance" "ops_api" {
   }
 }
 
-resource "bytebase_project" "ops" {
-  resource_id = "ops"
-  title       = "ops"
+resource "bytebase_project" "renderverse" {
+  resource_id = "renderverse"
+  title       = "renderverse"
   databases   = ["${bytebase_instance.ops_api.name}/databases/${var.ops_api_db.database}"]
 }
