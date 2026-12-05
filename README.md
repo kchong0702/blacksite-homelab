@@ -40,6 +40,7 @@ ansible/
 ├── roles/                      one role per concern
 └── playbooks/                  site.yml with one play per group, backup.yml
 kamal/<app>/<image>/            per image its Kamal config deploy.yml, one deploy.<environment>.yml per environment, and the production config files mounted into it; kamal/<app>/.kamal/secrets-common names the secrets they read
+kamal/<app>/<site>/             per Pages site its config.json, copied into the site before it deploys
 docs/runbooks/                  bootstrap, move-host, add-database, restore-bytebase
 ```
 
@@ -272,7 +273,7 @@ renderverse's LLM keys are all optional to the deploy, because renderverse's own
 
 Each app has its own workflow, such as Deploy renderverse (`deploy-renderverse.yml`). Run it from the Actions tab and tick:
 
-- `all`, or each service to deploy. The workflow deploys them one at a time in a fixed order, renderverse's being ezbot-laya, artifact-service, ezcareer-harness, ops-api, ops-web and ezbot, and stops at the first failure. `ops-api` also deploys its worker role. A ticked site, such as `site` for renderverse, deploys that Pages site: the workflow resolves the `main` tag of its artifact, such as `ghcr.io/<owner>/renderverse-spa`, to a digest, pulls it with oras, runs `wrangler pages deploy` on its directory, and writes the digest to the run summary. Ticking nothing fails the run.
+- `all`, or each service to deploy. The workflow deploys them one at a time in a fixed order, renderverse's being ezbot-laya, artifact-service, ezcareer-harness, ops-api, ops-web and ezbot, and stops at the first failure. `ops-api` also deploys its worker role. A ticked site, such as `site` for renderverse, deploys that Pages site: the workflow resolves the `main` tag of its artifact, such as `ghcr.io/<owner>/renderverse-spa`, to a digest, pulls it with oras, copies `kamal/<app>/<site>/config.json` into that directory if there is one, runs `wrangler pages deploy` on it, and writes the digest to the run summary. Ticking nothing fails the run.
 - `commit`: the full SHA of the app repo to deploy every ticked service at, which each ticked image must have been built at. Empty deploys each image at the commit in the `org.opencontainers.image.revision` label of its `main` tag, the last commit its CI built.
 
 For the services, the workflow joins the tailnet, copies each deployed service's `files` to the host as `deploy` from the commit that service deploys at, installs Kamal 2.12.0, exports as environment variables the secrets that `kamal/<app>/.kamal/secrets-common` names, fails if one that isn't under `optional_secrets` is unset, and for each one copies the config files in its `kamal/<app>/<image>/`, if it has any, and runs `kamal deploy -c <image>/deploy.yml -d <environment> --skip-push --version=<sha>` from `kamal/<app>/`. Kamal pulls `ghcr.io/<owner>/<image>:<sha>`, boots the new container, which runs its migrations first where its config says so, waits for kamal-proxy's health check, then switches traffic and stops the old one. A failed health check leaves the old container serving. Each deployed service and commit goes to the run summary.

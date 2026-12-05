@@ -180,5 +180,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           while read -r -u 3 service path project; do
+            [ ! -f "kamal/$APP/$service/config.json" ] || cp "kamal/$APP/$service/config.json" "pages/$service/$path/"
             npx --yes wrangler@4.169.1 pages deploy "pages/$service/$path" --project-name="$project" --branch=main
           done 3< <(jq -r '.[] | "\(.service) \(.path) \(.project)"' <<< "$SITES")
