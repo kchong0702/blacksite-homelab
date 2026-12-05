@@ -39,7 +39,8 @@ ansible/
 ├── inventories/<env>/          hosts.yml and group_vars/<group>/; each app is a group with app.yml and caddy.yml
 ├── roles/                      one role per concern
 └── playbooks/                  site.yml with one play per group, backup.yml
-kamal/<app>/                    per image a shared Kamal config and one per environment, and .kamal/secrets-common naming the secrets they read
+kamal/<app>/<image>/            per image its Kamal config deploy.yml, one deploy.<environment>.yml per environment, and the production config files mounted into it; kamal/<app>/.kamal/secrets-common names the secrets they read
+kamal/<app>/<site>/             per Pages site its config.json, copied into the site before it deploys
 docs/runbooks/                  bootstrap, move-host, add-database, restore-bytebase
 ```
 
@@ -176,7 +177,7 @@ Repository secrets:
 | `OPS_API_DATABASE__URL` | Required | The Supabase session pooler URL, with the scheme `postgresql+asyncpg://` |
 | `EZCAREER_HARNESS_DATABASE__URL` | Required | The same URL, with the scheme `postgresql+psycopg://` |
 | `AIGW_BASE_URL`, `AIGW_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | The ones for the models renderverse's config uses | Each provider's console. `AIGW_BASE_URL` and `AIGW_API_KEY` are the URL and key of the OpenAI-compatible gateway that serves the glm models, and the URL is a secret so the public repo doesn't show it. ezcareer-harness's `config.toml` picks each agent's model and fails to start without a key one of them needs. ezbot's `config.toml` lists its providers, skips one without a key and fails to start without any |
-| `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, `OPS_API_GOOGLE__CLIENT_SECRET` | Optional, with the matching client ID in `kamal/renderverse/ops-api.production.yml` | The Google or GitHub OAuth app |
+| `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, `OPS_API_GOOGLE__CLIENT_SECRET` | Optional, with the matching client ID in `kamal/renderverse/ops-api/deploy.production.yml` | The Google or GitHub OAuth app |
 | `EZBOT_OBSERVABILITY__OTLP_HEADERS` | Optional | The OTLP headers of an external trace backend |
 
 ### Variables
@@ -234,7 +235,7 @@ Only Deploy renderverse sees these, on top of the `renderverse-production` colum
 | Name | Read by |
 | --- | --- |
 | `OPS_API_DATABASE__URL`, **`OPS_API_AUTH__SECRET_KEY`**, `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, **`OPS_API_JSEARCH__ENCRYPTION_KEY`**, `OPS_API_GOOGLE__CLIENT_SECRET`, **`OPS_API_GOOGLE__ENCRYPTION_KEY`**, **`OPS_API_STORAGE__R2__ACCESS_KEY_ID`**, **`OPS_API_STORAGE__R2__SECRET_ACCESS_KEY`** | ops-api |
-| **`OPS_API_STORAGE__R2__ACCOUNT_ID`** | ops-api, and `artifact-service.yml`, which builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from it |
+| **`OPS_API_STORAGE__R2__ACCOUNT_ID`** | ops-api, and `artifact-service/deploy.yml`, which builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from it |
 | `EZCAREER_HARNESS_DATABASE__URL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `AIGW_BASE_URL`, `AIGW_API_KEY` | ezcareer-harness |
 | `EZBOT_OBSERVABILITY__OTLP_HEADERS`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | ezbot |
 
@@ -245,7 +246,9 @@ Each app is an inventory group in `ansible/inventories/production/hosts.yml`, wh
 - `app.yml` holds `<app>_app`: the app repo, the `files` from it that the deploy copies to the host before Kamal runs, each with its `path` in the repo and its `dest` on the host, the Pages sites, and under `optional_secrets` the names in `kamal/<app>/.kamal/secrets-common` that may be unset. Each entry in `pages` names the site's service, its OCI artifact under `ghcr.io/<owner>`, the directory in it to deploy, and its Pages `project`, the name the app's Cloudflare stack gives the Pages project. An app without a static site leaves `pages` out.
 - `caddy.yml` holds `caddy_sites_<app>`, the app's tailnet sites. The `caddy` role serves the sites of every `caddy_sites_*` variable, so a new app adds its routes here without editing a shared file.
 
-`kamal/<app>/` holds two Kamal configs per image, `<image>.yml` for what every environment shares and `<image>.<environment>.yml` for what differs, as a [Kamal destination](https://kamal-deploy.org/docs/configuration/overview/#destinations). Between them they hold its roles, health checks, memory limits, proxy hosts, the settings that aren't secret under `env.clear`, and the names of its secrets under `env.secret`. `kamal/<app>/.kamal/secrets-common` is committed and holds only references: one `NAME=$NAME` line per secret any config lists under `env.secret`, plus `KAMAL_REGISTRY_PASSWORD=$KAMAL_REGISTRY_PASSWORD`. The values are secrets of the app's GitHub environment, which Kamal reads from the environment variables the deploy exports. [kamal/renderverse/README.md](kamal/renderverse/README.md) describes renderverse's.
+`kamal/<app>/<image>/` holds two Kamal configs per image, `deploy.yml` for what every environment shares and `deploy.<environment>.yml` for what differs, as a [Kamal destination](https://kamal-deploy.org/docs/configuration/overview/#destinations). Between them they hold its roles, health checks, memory limits, proxy hosts, the settings that aren't secret under `env.clear`, and the names of its secrets under `env.secret`. `kamal/<app>/.kamal/secrets-common` is committed and holds only references: one `NAME=$NAME` line per secret any config lists under `env.secret`, plus `KAMAL_REGISTRY_PASSWORD=$KAMAL_REGISTRY_PASSWORD`. The values are secrets of the app's GitHub environment, which Kamal reads from the environment variables the deploy exports. [kamal/renderverse/README.md](kamal/renderverse/README.md) describes renderverse's.
+
+The other files in `kamal/<app>/<image>/` are the image's production config files, like a Kubernetes ConfigMap. Right before it deploys an image, Kamal's pre-deploy hook, `kamal/<app>/.kamal/hooks/pre-deploy`, copies them to `/srv/<app>/config/<image>/<revision>/` on the host, and the image's Kamal config mounts the files of `CONFIG_REVISION`, this repo's commit, with `volumes`, read-only, over the paths the image reads them from. Changing one is a pull request and a redeploy of that image, with no image build.
 
 ### Host ports
 
@@ -269,12 +272,12 @@ renderverse's LLM keys are all optional to the deploy, because renderverse's own
 
 Each app has its own workflow, such as Deploy renderverse (`deploy-renderverse.yml`). Run it from the Actions tab and tick:
 
-- `all`, or each service to deploy. The workflow deploys them one at a time in a fixed order, renderverse's being ezbot-laya, artifact-service, ezcareer-harness, ops-api, ops-web and ezbot, and stops at the first failure. `ops-api` also deploys its worker role. A ticked site, such as `site` for renderverse, deploys that Pages site: the workflow resolves the `main` tag of its artifact, such as `ghcr.io/<owner>/renderverse-spa`, to a digest, pulls it with oras, runs `wrangler pages deploy` on its directory, and writes the digest to the run summary. Ticking nothing fails the run.
+- `all`, or each service to deploy. The workflow deploys them one at a time in a fixed order, renderverse's being ezbot-laya, artifact-service, ezcareer-harness, ops-api, ops-web and ezbot, and stops at the first failure. `ops-api` also deploys its worker role. A ticked site, such as `site` for renderverse, deploys that Pages site: the workflow resolves the `main` tag of its artifact, such as `ghcr.io/<owner>/renderverse-spa`, to a digest, pulls it with oras, copies `kamal/<app>/<site>/config.json` into that directory if there is one, runs `wrangler pages deploy` on it, and writes the digest to the run summary. Ticking nothing fails the run.
 - `commit`: the full SHA of the app repo to deploy every ticked service at, which each ticked image must have been built at. Empty deploys each image at the commit in the `org.opencontainers.image.revision` label of its `main` tag, the last commit its CI built.
 
-For the services, the workflow joins the tailnet, copies each deployed service's `files` to the host as `deploy` from the commit that service deploys at, installs Kamal 2.12.0, exports as environment variables the secrets that `kamal/<app>/.kamal/secrets-common` names, fails if one that isn't under `optional_secrets` is unset, and runs `kamal deploy -c <image>.yml -d <environment> --skip-push --version=<sha>` from `kamal/<app>/` for each one. Kamal pulls `ghcr.io/<owner>/<image>:<sha>`, boots the new container, which runs its migrations first where its config says so, waits for kamal-proxy's health check, then switches traffic and stops the old one. A failed health check leaves the old container serving. Each deployed service and commit goes to the run summary.
+For the services, the workflow joins the tailnet, copies each deployed service's `files` to the host as `deploy` from the commit that service deploys at, installs Kamal 2.12.0, exports as environment variables the secrets that `kamal/<app>/.kamal/secrets-common` names, fails if one that isn't under `optional_secrets` is unset, and for each one copies the config files in its `kamal/<app>/<image>/`, if it has any, and runs `kamal deploy -c <image>/deploy.yml -d <environment> --skip-push --version=<sha>` from `kamal/<app>/`. Kamal pulls `ghcr.io/<owner>/<image>:<sha>`, boots the new container, which runs its migrations first where its config says so, waits for kamal-proxy's health check, then switches traffic and stops the old one. A failed health check leaves the old container serving. Each deployed service and commit goes to the run summary.
 
-A new app adds its own workflow `deploy-<app>.yml`, a copy of `deploy-renderverse.yml` with its services as checkboxes in deploy order, `app: <app>` and `environment: production`, its Kamal configs in `kamal/<app>/` with `require_destination: true` and the same `proxy.run` block as every other app on the host, a `<image>.production.yml` beside each, its `kamal/<app>/.kamal/secrets-common`, and a GitHub environment named `<app>-production` with its secrets.
+A new app adds its own workflow `deploy-<app>.yml`, a copy of `deploy-renderverse.yml` with its services as checkboxes in deploy order, `app: <app>` and `environment: production`, a `kamal/<app>/<image>/deploy.yml` per image with `require_destination: true` and the same `proxy.run` block as every other app on the host, a `deploy.production.yml` beside each, its `kamal/<app>/.kamal/secrets-common`, and a GitHub environment named `<app>-production` with its secrets.
 
 To deploy by hand, or to release a lock a cancelled run left, see [`kamal/renderverse/README.md`](kamal/renderverse/README.md).
 
