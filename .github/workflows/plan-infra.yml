@@ -150,7 +150,7 @@ jobs:
           elif [ "$PLANNED" != true ]; then
             state=failure description="A plan failed."
           elif [ "$BLOCKED" = true ]; then
-            state=failure description="A bytebase stack changed, but there is no host or BYTEBASE_SERVICE_KEY is unset."
+            state=failure description="A bytebase stack changed, but there is no host or BYTEBASE_WORKLOAD_IDENTITY_EMAIL is unset."
           elif [ "$STACKS" = '[]' ]; then
             state=success description="The pull request changes no stack."
           elif [ "$CHANGES" != true ]; then

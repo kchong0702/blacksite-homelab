@@ -7,7 +7,7 @@ on:
         description: Number of hosts in the active cloud's stack.
         value: ${{ jobs.preflight.outputs.hosts }}
       bytebase_ready:
-        description: Whether the Bytebase service account secret is set.
+        description: Whether the Bytebase workload identity's email is set.
         value: ${{ jobs.preflight.outputs.bytebase_ready }}
 
 permissions:
@@ -50,9 +50,9 @@ jobs:
           terraform init -input=false
           echo "count=$(terraform output -json | jq '.instance_ids.value // {} | length')" >> "$GITHUB_OUTPUT"
 
-      - name: Check for the Bytebase service account
+      - name: Check for the Bytebase workload identity
         id: bytebase
         env:
-          BYTEBASE_SERVICE_KEY: ${{ secrets.BYTEBASE_SERVICE_KEY }}
+          BYTEBASE_WORKLOAD_IDENTITY_EMAIL: ${{ vars.BYTEBASE_WORKLOAD_IDENTITY_EMAIL }}
         run: |
-          if [ -n "$BYTEBASE_SERVICE_KEY" ]; then echo "ready=true"; else echo "ready=false"; fi >> "$GITHUB_OUTPUT"
+          if [ -n "$BYTEBASE_WORKLOAD_IDENTITY_EMAIL" ]; then echo "ready=true"; else echo "ready=false"; fi >> "$GITHUB_OUTPUT"
