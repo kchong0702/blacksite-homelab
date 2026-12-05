@@ -84,7 +84,7 @@ jobs:
           [ -n "$TF_PLAN_PASSPHRASE" ] || { echo "::error::TF_PLAN_PASSPHRASE is unset, so the plan would be stored unencrypted."; exit 1; }
 
       - name: Install tools
-        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
       - name: Save the R2 state keys as the r2 profile
         uses: ./.github/actions/r2-profile
@@ -175,7 +175,7 @@ jobs:
           [ -n "$TF_PLAN_PASSPHRASE" ] || { echo "::error::TF_PLAN_PASSPHRASE is unset, so the stored plan can't be decrypted."; exit 1; }
 
       - name: Install tools
-        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
       - name: Save the R2 state keys as the r2 profile
         uses: ./.github/actions/r2-profile
