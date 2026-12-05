@@ -1,6 +1,6 @@
 # Add a database to Bytebase
 
-1. In Supabase, open Connect and copy the session pooler details. The host is `aws-0-<region>.pooler.supabase.com`, the port is `5432` and the user is `postgres.<project-ref>`.
+1. In Supabase, open Connect and copy the session pooler details. The host is `aws-<n>-<region>.pooler.supabase.com`, such as `aws-1-ap-northeast-1.pooler.supabase.com`, the port is `5432` and the user is `postgres.<project-ref>`.
 2. Add that user and its password to the `APP_TF_VARS` secret, under the stack that registers the database. For ops-api they are `ops_api_db_username` and `ops_api_db_password` under `prod/apps/renderverse/bytebase`, such as `{"prod/apps/renderverse/bytebase": {"ops_api_db_username": "postgres.<project-ref>", "ops_api_db_password": "…"}}`. Plan infra and Apply infra write each stack's entry to its `secrets.auto.tfvars.json`.
 3. Open a pull request with the connection details.
    - For ops-api, create `terraform/prod/apps/renderverse/bytebase/terraform.tfvars` with `ops_api_db = { host = "<pooler host>" }`. The port, database and SSL settings have defaults.
