@@ -4,7 +4,7 @@ terraform {
   required_providers {
     bytebase = {
       source  = "bytebase/bytebase"
-      version = "3.24.0"
+      version = "3.25.1"
     }
   }
 }
