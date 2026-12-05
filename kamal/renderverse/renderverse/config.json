@@ -1,5 +1,6 @@
 {
   "ezbotApiUrl": "https://ezbot.kelvinchong.dev",
   "isChatbotEnabled": true,
-  "portfolioBucketUrl": "https://assets.kelvinchong.dev"
+  "portfolioBucketUrl": "https://assets.kelvinchong.dev",
+  "portfolioUserId": "17776ea6-58d9-45b4-bae4-be805a94a2b0"
 }
