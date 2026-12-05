@@ -15,3 +15,9 @@ resource "bytebase_instance" "ops_api" {
     use_ssl  = var.ops_api_db.use_ssl
   }
 }
+
+resource "bytebase_project" "renderverse" {
+  resource_id = "renderverse"
+  title       = "renderverse"
+  databases   = ["${bytebase_instance.ops_api.name}/databases/${var.ops_api_db.database}"]
+}
