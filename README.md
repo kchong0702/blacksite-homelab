@@ -17,7 +17,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 
 | Tool | Owns |
 | --- | --- |
-| Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages, each app's Pages deploy token and generated secrets, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances |
+| Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages, each app's Pages deploy token and generated secrets, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances and projects |
 | Ansible | Anything on the VM's disk: packages, firewall, Tailscale join, Docker, the `deploy` user, Caddy, cloudflared, the OpenTelemetry collector, autoheal, Bytebase and the backup timer |
 | Kamal | Each app's containers, from one config per image in `kamal/<app>/`, behind the kamal-proxy they share |
 | renderverse CI | Building the app images and the SPA artifact and pushing them to GHCR. The Deploy renderverse workflow here deploys them |
