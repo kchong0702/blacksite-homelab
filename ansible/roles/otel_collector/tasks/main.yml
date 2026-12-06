@@ -31,6 +31,7 @@
     volumes:
       - "{{ otel_collector_dir }}/config.yaml:/etc/otelcol-contrib/config.yaml:ro"
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /:/hostfs:ro,rslave
 
 - name: Restart the collector if its config changed

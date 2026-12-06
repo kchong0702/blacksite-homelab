@@ -1,4 +1,4 @@
-otel_collector_version: 0.114.0
+otel_collector_version: 0.166.0
 otel_collector_dir: /opt/otel-collector
 otel_collector_listen_address: 172.17.0.1
 otel_collector_client_networks:
