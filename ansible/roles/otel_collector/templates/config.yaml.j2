@@ -25,10 +25,31 @@ receivers:
     scrapers:
       cpu:
       memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true
       disk:
       filesystem:
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
       network:
       load:
+
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 30s
+    container_labels_to_resource_attributes:
+      - strict: service
+      - strict: role
+      - strict: one-off
+    metrics:
+      container.restarts:
+        enabled: true
+      container.uptime:
+        enabled: true
+      container.state.health.status:
+        enabled: true
 
   filelog:
     include: [/var/lib/docker/containers/*/*-json.log]
@@ -57,6 +78,24 @@ processors:
         value: {{ inventory_hostname | to_json }}
         action: upsert
 
+  filter/one-off:
+    metrics:
+      datapoint:
+        - resource.attributes["container.label.one-off"] != nil
+        - IsMatch(resource.attributes["container.name"], "-exec-.+-[0-9a-f]{6}$")
+
+  transform/docker:
+    metric_statements:
+      - context: datapoint
+        conditions:
+          - resource.attributes["container.name"] != nil
+        statements:
+          - set(attributes["container_id"], resource.attributes["container.id"])
+          - set(attributes["container_name"], resource.attributes["container.name"])
+          - set(attributes["app"], resource.attributes["container.name"])
+          - set(attributes["app"], resource.attributes["container.label.service"]) where resource.attributes["container.label.service"] != nil
+          - set(attributes["app"], Concat([resource.attributes["container.label.service"], resource.attributes["container.label.role"]], "/")) where resource.attributes["container.label.service"] != nil and resource.attributes["container.label.role"] != nil
+
   batch:
 
 exporters:
@@ -73,7 +112,12 @@ service:
 
   telemetry:
     metrics:
-      address: 127.0.0.1:8888
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8888
 
   pipelines:
     traces:
@@ -82,8 +126,8 @@ service:
       exporters: [{{ exporters | join(', ') }}]
 
     metrics:
-      receivers: [otlp, hostmetrics]
-      processors: [memory_limiter, resourcedetection, resource, batch]
+      receivers: [otlp, hostmetrics, docker_stats]
+      processors: [memory_limiter, resourcedetection, resource, filter/one-off, transform/docker, batch]
       exporters: [{{ exporters | join(', ') }}]
 
     logs:

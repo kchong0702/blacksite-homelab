@@ -7,6 +7,8 @@ Each entry in `pg_backup_databases` sets one of these:
 - `container` and `user`: the role dumps a Postgres container on this host with `docker exec`.
 - `url_env`: the role reads the named environment variable on the controller, writes it to the root-only env file, and dumps that database with a throwaway `postgres` container.
 
+Its throwaway containers carry the label `one-off=true`, so the `otel_collector` role leaves them out of the container metrics and the Container down alert never fires for one that has finished.
+
 Needs the `docker` role first.
 
 It replaces `pg_backup_env_file`, `pg_backup_script`, and `pg-backup.service` and `pg-backup.timer` in `/etc/systemd/system`.
