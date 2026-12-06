@@ -9,7 +9,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 - ops-web at `ops.kelvinchong.dev` and Bytebase at `bytebase.kelvinchong.dev` are tailnet only. The DNS records are grey-cloud A records that hold the VM's tailnet IP. Caddy on the VM serves them on the tailscale0 address with DNS-01 certificates, and proxies ops-web to kamal-proxy.
 - App databases live on Supabase free. Bytebase keeps its own metadata in Postgres on the VM.
 - R2 holds the `portfolio` bucket (public at `assets.kelvinchong.dev`), `uploads`, and the private `backups` bucket that receives the daily Postgres dumps.
-- One OpenTelemetry collector on the VM serves every app. Containers send OTLP to `http://host.docker.internal:4318`, and it exports their traces, metrics and logs, plus the host's metrics and every container's logs, to Grafana Cloud's free tier.
+- One OpenTelemetry collector on the VM serves every app. Containers send OTLP to `http://host.docker.internal:4318`, and it exports their traces, metrics and logs, plus the host's metrics, every container's Docker stats and every container's logs, to Grafana Cloud's free tier. Grafana alert rules, which Terraform creates, notify a Discord channel when the VM or a container goes wrong.
 - Kamal runs the renderverse containers behind one kamal-proxy, and autoheal restarts any of them that turns unhealthy.
 - The VM has no inbound public ports. Tailscale SSH is the only way in.
 
@@ -17,7 +17,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 
 | Tool | Owns |
 | --- | --- |
-| Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages, each app's Pages deploy token and generated secrets, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances and projects |
+| Terraform | Anything behind an API: the VM and its tailnet DNS records, the cloud network, Tailscale policy and DNS, Cloudflare Pages, each app's Pages deploy token and generated secrets, R2 and the backup token, tunnel, DNS and zone settings, Bytebase instances and projects, the Grafana alert rules and their Discord contact point |
 | Ansible | Anything on the VM's disk: packages, firewall, Tailscale join, Docker, the `deploy` user, Caddy, cloudflared, the OpenTelemetry collector, autoheal, Bytebase and the backup timer |
 | Kamal | Each app's containers, from one config per image in `kamal/<app>/`, behind the kamal-proxy they share |
 | renderverse CI | Building the app images and the SPA artifact and pushing them to GHCR. The Deploy renderverse workflow here deploys them |
@@ -27,7 +27,7 @@ Infrastructure for one tailnet VM that hosts Bytebase and the renderverse backen
 ```
 terraform/
 ├── modules/                    one module per resource group, no provider config
-├── shared/                     stacks with no environment: tailscale, cloudflare (zone settings)
+├── shared/                     stacks with no environment: tailscale, cloudflare (zone settings), grafana (alert rules)
 └── prod/                       the production environment's stacks
     ├── aws/{network,ec2}/      one folder per cloud, one stack per service
     ├── gcp/{network,gce}/
@@ -54,7 +54,7 @@ Every apply runs in GitHub Actions. Open a pull request, read its plans and comm
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| Plan infra | Every pull request opened, pushed to or reopened, and the `plan-all` label | Picks from `shared/tailscale`, `shared/cloudflare`, `prod/cloudflare`, every app's infrastructure stacks and the active cloud's network and compute stacks, and every app's `bytebase` stack, in that order. `scripts/workflows/app-stacks.sh` finds the app stacks by folder: each folder under `prod/apps/<app>/` is one, and the `bytebase` ones are the database stacks. It keeps the stacks whose folder, a module they use or a module that module uses the pull request changes, adds, deletes or renames a file in, found by `scripts/workflows/changed-stacks.sh` from the pull request's file list. A change to `mise.toml`, `.mise.toml`, `mise.local.toml`, `.tool-versions`, `plan-infra.yml`, `reusable-terraform.yml`, the `r2-profile` action or the `cloud-login` action keeps every stack, because it changes the Terraform version or how every plan runs, and so does the `plan-all` label. Without `ACTIVE_CLOUD` it picks no cloud stack. A new push or `plan-all` label cancels the pull request's running Plan infra, so only the latest run sets the status. The `bytebase` stacks also need a host and a Bytebase workload identity, which preflight checks: without them, `plan-all` leaves them out, and a pull request that changes one fails `terraform/apply`. Plans each one with TF-via-PR at the pull request's head, stores the plan encrypted as a run artifact, and writes it to the run summary. Then sets the `terraform/apply` status. Skips pull requests from forks |
+| Plan infra | Every pull request opened, pushed to or reopened, and the `plan-all` label | Picks from `shared/tailscale`, `shared/cloudflare`, `shared/grafana`, `prod/cloudflare`, every app's infrastructure stacks and the active cloud's network and compute stacks, and every app's `bytebase` stack, in that order. `scripts/workflows/app-stacks.sh` finds the app stacks by folder: each folder under `prod/apps/<app>/` is one, and the `bytebase` ones are the database stacks. It keeps the stacks whose folder, a module they use or a module that module uses the pull request changes, adds, deletes or renames a file in, found by `scripts/workflows/changed-stacks.sh` from the pull request's file list. A change to `mise.toml`, `.mise.toml`, `mise.local.toml`, `.tool-versions`, `plan-infra.yml`, `reusable-terraform.yml`, the `r2-profile` action or the `cloud-login` action keeps every stack, because it changes the Terraform version or how every plan runs, and so does the `plan-all` label. Without `ACTIVE_CLOUD` it picks no cloud stack. A new push or `plan-all` label cancels the pull request's running Plan infra, so only the latest run sets the status. The `bytebase` stacks also need a host and a Bytebase workload identity, which preflight checks: without them, `plan-all` leaves them out, and a pull request that changes one fails `terraform/apply`. Plans each one with TF-via-PR at the pull request's head, stores the plan encrypted as a run artifact, and writes it to the run summary. Then sets the `terraform/apply` status. Skips pull requests from forks |
 | Apply infra | A comment of exactly `/apply` on a pull request | Applies the stacks Plan infra planned for the pull request's head, one at a time, in that order, from their stored plans, and stops at the first failure. Once all are applied, passes `terraform/apply`, squash-merges the pull request, starts Deploy infra and comments on the pull request. See [Who can apply](#who-can-apply) |
 | Deploy infra | Merges to `main` that touch `terraform/` or `ansible/`, Apply infra's merges, and manual runs | Runs `site.yml` over Tailscale SSH with the Caddy DNS token and R2 backup keys read from `prod/cloudflare`'s outputs, the tunnel token read from the Cloudflare API for the tunnel that `prod/cloudflare` creates, and the Grafana Cloud token. Skips while the active cloud has no host. It applies no Terraform |
 | Backup | Manual runs | Runs `playbooks/backup.yml` and fails if a dump or the upload fails |
@@ -118,6 +118,25 @@ The collector exports to Grafana Cloud only once all three of these are set, and
 3. Create an access policy token with the `metrics:write`, `logs:write` and `traces:write` scopes, and save it as the `GRAFANA_CLOUD_OTLP_TOKEN` secret of the `production` environment.
 4. Save the endpoint as the `GRAFANA_CLOUD_OTLP_ENDPOINT` variable and the instance ID as the `GRAFANA_CLOUD_INSTANCE_ID` variable, in the `production` environment, then run Deploy infra.
 
+Terraform creates the alert rules in the stack's Grafana. They need three more values.
+
+5. In the stack's Grafana, under Administration > Users and access > Service accounts, create a service account with the Editor role and one with the Viewer role. Add a token to each. Save the Editor token as the `GRAFANA_AUTH` secret of `production` and the Viewer token as the one of `production-plan`.
+6. Save the stack's Grafana URL, such as `https://<stack>.grafana.net`, as the `GRAFANA_URL` repository variable.
+7. In the Discord channel that should get the alerts, open Edit Channel > Integrations > Webhooks, create a webhook, and save its URL as the `DISCORD_ALERTS_WEBHOOK_URL` secret of both `production` and `production-plan`.
+
+`shared/grafana` creates one rule group, `blacksite`, that Grafana evaluates every minute against the stack's `grafanacloud-prom` data source. Every firing or resolved alert goes to the Discord channel, grouped by alert name. The six alerts are:
+
+| Alert | Fires when |
+| --- | --- |
+| VM down | The VM has sent no host metrics for 5 minutes |
+| Container down | An app that ran in the last day has had no running container for about 7 minutes, while the VM still sends host metrics |
+| Container restarting | An app's containers restarted 3 or more times in 15 minutes, counting Docker's restart policy and autoheal's restarts |
+| Container unhealthy | An app's container has been unhealthy for 5 minutes |
+| Disk over 85% | A mounted filesystem, other than tmpfs, overlay, squashfs, devtmpfs, nsfs and erofs, is over 85% full |
+| Memory over 90% | The VM's memory use has been over 90% for 10 minutes |
+
+An app is `<service>/<role>`, from the Kamal labels on a container, `<service>` when it has a `service` label and no `role`, or the container's name when it has no `service` label. Kamal names its containers with the version, so the container name changes on every deploy and the app doesn't. Docker counts only its restart policy's restarts, so the restarting alert also counts each drop in a container's uptime, which is how an autoheal restart shows. Autoheal restarts a container within seconds of it turning unhealthy, so Container unhealthy fires only for containers without the `autoheal=true` label. Lack of data counts as healthy, so a VM that is down is caught only by the first alert, and an app stays in Container down for a day after you remove it on purpose. Containers labelled `one-off=true`, such as the backup's, and the containers `kamal app exec` starts send no container metrics.
+
 ## GitHub repository settings
 
 Plan infra, Apply infra, Deploy infra, Backup and the app deploy workflows read every value below from the repository's Settings > Secrets and variables > Actions, and from the environments that [Create the environments](#create-the-environments) sets up. Secrets never enter git. A missing value doesn't stop a run from starting. The step that needs it fails instead, so check this list when you set up the repo or rotate a credential.
@@ -133,6 +152,7 @@ Repository variables, under Settings > Secrets and variables > Actions > Variabl
 | Name | Needed | How to get it |
 | --- | --- | --- |
 | `ACTIVE_CLOUD` | Required | `aws`, `gcp`, `contabo` or `tencent`, bootstrap step 4 |
+| `GRAFANA_URL` | Required for `shared/grafana` | The Grafana Cloud stack's URL, [Grafana Cloud](#grafana-cloud) step 6 |
 | `TAILSCALE_TAILNET` | Required | Tailscale admin console, Settings > General |
 | `GCP_PROJECT_ID` | When `ACTIVE_CLOUD` is `gcp` | The GCP project id, bootstrap step 4 |
 | `TENCENTCLOUD_OIDC_PROVIDER_ID` | When `ACTIVE_CLOUD` is `tencent` | The CAM identity provider's name, bootstrap step 4 |
@@ -162,6 +182,8 @@ Repository secrets:
 | `BYTEBASE_POSTGRES_PASSWORD` | Required, `production` only | `openssl rand -hex 32`, bootstrap step 5 |
 | `OPS_DATABASE_URL` | Required, `production` only | Supabase, Connect, the session pooler URL of the ops database |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | Optional, `production` only | [Grafana Cloud](#grafana-cloud) |
+| `GRAFANA_AUTH` | Required for `shared/grafana` | A service account token from the stack's Grafana, one per environment, [Grafana Cloud](#grafana-cloud) step 5 |
+| `DISCORD_ALERTS_WEBHOOK_URL` | Required for `shared/grafana` | A Discord channel webhook, the same in both environments, [Grafana Cloud](#grafana-cloud) step 7 |
 
 `production` and `production-plan` variable, before the first `bytebase` stack: `BYTEBASE_WORKLOAD_IDENTITY_EMAIL`, each environment's Bytebase workload identity, bootstrap step 9.
 
@@ -186,6 +208,7 @@ Repository secrets:
 | --- | --- | --- |
 | `ACTIVE_CLOUD` | `aws`, `gcp`, `contabo` or `tencent` | The cloud the host runs on. Until it is set, Plan infra plans no cloud stack, and Deploy infra and Backup skip |
 | `TAILSCALE_TAILNET` | Tailnet ID | Tailscale admin console, Settings > General |
+| `GRAFANA_URL` | The Grafana Cloud stack's URL, such as `https://<stack>.grafana.net`, fed to the Grafana provider | [Grafana Cloud](#grafana-cloud) step 6. Set on the repository |
 | `GCP_PROJECT_ID` | GCP project id, fed to `TF_VAR_gcp_project_id` | Bootstrap step 4. Only when `ACTIVE_CLOUD` is `gcp` |
 | `TENCENTCLOUD_OIDC_PROVIDER_ID` | Name of the CAM OIDC identity provider that trusts GitHub, fed to `TENCENTCLOUD_ASSUME_ROLE_PROVIDER_ID` | Bootstrap step 4. Only when `ACTIVE_CLOUD` is `tencent` |
 | `GRAFANA_CLOUD_OTLP_ENDPOINT` | The Grafana Cloud stack's OTLP endpoint, set on the `production` environment | [Grafana Cloud](#grafana-cloud). Empty keeps the collector on its `debug` exporter |
@@ -223,6 +246,8 @@ A job sees the repository secrets and the secrets of its environment. `productio
 | `BYTEBASE_POSTGRES_PASSWORD` | Bytebase's own Postgres, through Ansible | — | Generate one with `openssl rand -hex 32`. Bytebase reads it inside a connection URL, so it may only hold letters, digits, `.`, `_`, `~` and `-` | — |
 | `OPS_DATABASE_URL` | The backup timer, through Ansible | — | The full Supabase session pooler connection URL of the ops database | — |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | The OpenTelemetry collector's Grafana Cloud export, through Ansible | — | The access policy token from [Grafana Cloud](#grafana-cloud). Empty keeps the collector on its `debug` exporter | — |
+| `GRAFANA_AUTH` | Grafana provider | A token of a service account with the Viewer role | A token of a service account with the Editor role, [Grafana Cloud](#grafana-cloud) step 5 | — |
+| `DISCORD_ALERTS_WEBHOOK_URL` | `TF_VAR_discord_webhook_url`, the Discord contact point's webhook | Same value | The Discord channel's webhook URL, [Grafana Cloud](#grafana-cloud) step 7 | — |
 
 Only the active cloud's credentials are needed. Add the others when you move the host. AWS, GCP and Tencent hold no keys. Each job logs in with its GitHub OIDC token before Terraform runs, and each provider finds that login itself. AWS uses `aws-actions/configure-aws-credentials`, which exports one-hour credentials for `AWS_ROLE_ARN` as `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`. The state backend ignores them, because it names its own `r2` profile. GCP uses `google-github-actions/auth` with no service account, since the roles are granted to the job's GitHub identity directly. It writes a credentials file that the Google provider finds itself and that fetches a new GitHub token whenever it needs one. Tencent has no official action, so a step fetches the token into `TENCENTCLOUD_ASSUME_ROLE_WEB_IDENTITY_TOKEN`, and the Tencent Cloud provider exchanges it with `TENCENTCLOUD_ASSUME_ROLE_ARN` and `TENCENTCLOUD_ASSUME_ROLE_PROVIDER_ID`. Its session name is `github-actions-<run id>`, so CloudAudit ties each call to its run. The token's subject names the job's environment, and each role trusts only its own environment's subject, so a plan job can't get the write identity. Tencent's token lasts five minutes from the step that fetches it, and its provider exchanges it whenever Terraform starts it, which an apply does twice: for TF-via-PR's parity plan and for the apply. So `terraform init`, the parity plan and any wait for a state lock must fit in those five minutes. A Tencent apply that runs past them fails with an expired token, so comment `/apply` again. CI applies never wait, because they run one at a time and plans don't lock. Bytebase stacks log in the same way: a step fetches a GitHub token with the audience `bytebase` into `BYTEBASE_WORKLOAD_IDENTITY_TOKEN`, and the Bytebase provider exchanges it for a Bytebase token as the workload identity in `BYTEBASE_WORKLOAD_IDENTITY_EMAIL`, which trusts only its own environment's subject. Its token has the same five-minute limit as Tencent's. Contabo has no OIDC login, so it keeps its keys. The bootstrap runbook says how to create each login.
 
