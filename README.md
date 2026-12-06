@@ -174,7 +174,8 @@ Repository secrets:
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PAGES_TOKEN` | Required | Terraform |
 | `OPS_API_AUTH__SECRET_KEY`, `OPS_API_GOOGLE__ENCRYPTION_KEY`, `OPS_API_JSEARCH__ENCRYPTION_KEY` | Required | Terraform |
 | `OPS_API_STORAGE__R2__ACCOUNT_ID`, `OPS_API_STORAGE__R2__ACCESS_KEY_ID`, `OPS_API_STORAGE__R2__SECRET_ACCESS_KEY` | Required | Terraform |
-| `OPS_API_DATABASE__URL` | Required | The Supabase session pooler URL, with the scheme `postgresql+asyncpg://` |
+| `OPS_API_DATABASE__URL` | Required | The Supabase transaction pooler URL (port 6543), with the scheme `postgresql+psycopg://` |
+| `OPS_API_DATABASE__LISTEN_URL` | Required | The Supabase session pooler URL (port 5432), for ops-api's one LISTEN connection, with the scheme `postgresql://` |
 | `EZCAREER_HARNESS_DATABASE__URL` | Required | The same URL, with the scheme `postgresql+psycopg://` |
 | `AIGW_BASE_URL`, `AIGW_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | The ones for the models renderverse's config uses | Each provider's console. `AIGW_BASE_URL` and `AIGW_API_KEY` are the URL and key of the OpenAI-compatible gateway that serves the glm models, and the URL is a secret so the public repo doesn't show it. ezcareer-harness's `config.toml` picks each agent's model and fails to start without a key one of them needs. ezbot's `config.toml` lists its providers, skips one without a key and fails to start without any |
 | `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, `OPS_API_GOOGLE__CLIENT_SECRET` | Optional, with the matching client ID in `kamal/renderverse/ops-api/deploy.production.yml` | The Google or GitHub OAuth app |
@@ -234,7 +235,7 @@ Only Deploy renderverse sees these, on top of the `renderverse-production` colum
 
 | Name | Read by |
 | --- | --- |
-| `OPS_API_DATABASE__URL`, **`OPS_API_AUTH__SECRET_KEY`**, `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, **`OPS_API_JSEARCH__ENCRYPTION_KEY`**, `OPS_API_GOOGLE__CLIENT_SECRET`, **`OPS_API_GOOGLE__ENCRYPTION_KEY`**, **`OPS_API_STORAGE__R2__ACCESS_KEY_ID`**, **`OPS_API_STORAGE__R2__SECRET_ACCESS_KEY`** | ops-api |
+| `OPS_API_DATABASE__URL`, `OPS_API_DATABASE__LISTEN_URL`, **`OPS_API_AUTH__SECRET_KEY`**, `OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET`, `OPS_API_AUTH__GITHUB__CLIENT_SECRET`, **`OPS_API_JSEARCH__ENCRYPTION_KEY`**, `OPS_API_GOOGLE__CLIENT_SECRET`, **`OPS_API_GOOGLE__ENCRYPTION_KEY`**, **`OPS_API_STORAGE__R2__ACCESS_KEY_ID`**, **`OPS_API_STORAGE__R2__SECRET_ACCESS_KEY`** | ops-api |
 | **`OPS_API_STORAGE__R2__ACCOUNT_ID`** | ops-api, and `artifact-service/deploy.yml`, which builds `ARTIFACT_SERVICE_DOWNLOAD__ALLOWED_HOSTS` from it |
 | `EZCAREER_HARNESS_DATABASE__URL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `AIGW_BASE_URL`, `AIGW_API_KEY` | ezcareer-harness |
 | `EZBOT_OBSERVABILITY__OTLP_HEADERS`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY` | ezbot |

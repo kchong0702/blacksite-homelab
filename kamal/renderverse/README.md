@@ -69,7 +69,7 @@ Join the tailnet as an admin and run `ssh deploy@blacksite` once, to pass Tailsc
 ```
 export DEPLOY_HOST=blacksite KAMAL_REGISTRY_USERNAME=<github user> KAMAL_REGISTRY_PASSWORD=<token with read:packages>
 export CONFIG_REVISION=$(git rev-parse HEAD)
-export OPS_API_DATABASE__URL=<value> OPS_API_STORAGE__R2__ACCOUNT_ID=<value> ...
+export OPS_API_DATABASE__URL=<value> OPS_API_DATABASE__LISTEN_URL=<value> OPS_API_STORAGE__R2__ACCOUNT_ID=<value> ...
 cd kamal/renderverse
 kamal deploy -c ops-api/deploy.yml -d production --skip-push --version=<full commit SHA>
 ```

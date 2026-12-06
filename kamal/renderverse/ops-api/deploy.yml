@@ -73,6 +73,7 @@ env:
     OPS_API_ARTIFACT__URL: http://artifact-service.internal/artifact-service
   secret:
     - OPS_API_DATABASE__URL
+    - OPS_API_DATABASE__LISTEN_URL
     - OPS_API_AUTH__SECRET_KEY
     - OPS_API_AUTH__OIDC__GOOGLE__CLIENT_SECRET
     - OPS_API_AUTH__GITHUB__CLIENT_SECRET
