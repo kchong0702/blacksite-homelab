@@ -35,7 +35,7 @@ max_bullet_trims = 5
 [database]
 url = "postgresql+psycopg://ops:ops@localhost:5432/ops"
 schema_name = "ezcareer"
-pool_size = 5
+pool_size = 3
 
 [tasks]
 resume_window_seconds = 600

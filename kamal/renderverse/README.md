@@ -58,6 +58,18 @@ Each app's Alembic `env.py` takes a Postgres advisory lock at the start of its m
 
 ops-api and ezcareer-harness allow `deploy_timeout: 180` and a 180-second health start period, since their boot includes the migrations, so autoheal doesn't restart a container mid-migration. Once Kamal can push secrets to a one-off container (basecamp/kamal#1742), the migrations move to a `pre-app-boot` hook running `kamal app exec --push-secrets`, and these `cmd`s go back to the image's own.
 
+## Database connections
+
+ops-api and ezcareer-harness reach Postgres through Supabase's session pooler, which holds a Postgres connection for each open client connection and refuses a client once it has its pool size. The project's pool size is 30. Each engine opens at most its `pool_size` connections, with no overflow:
+
+| Container | Connections |
+|---|---|
+| ops-api `web` | 5 (`config.toml`) and 1 for `LISTEN` |
+| ops-api `worker` | 3 (`OPS_API_DATABASE__POOL_SIZE` in `deploy.yml`) |
+| ezcareer-harness | 3 for the engine and 3 for LangGraph's checkpointer (`config.toml`), and 1 for each conversation thread it holds a lock on |
+
+That's 15 and the thread locks while running. A deploy runs a service's old and new containers together, one service at a time, so the most at once is 24 while ops-api deploys. Keep that under 30 when you change a pool size.
+
 ## Health
 
 Each role with an HTTP health check sets the same Docker health check the compose files had, a memory limit, and the label `autoheal: "true"`, so the host's autoheal container restarts it when it turns unhealthy. kamal-proxy also checks the `healthcheck` path before it sends traffic to a new container.
