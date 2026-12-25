@@ -4,7 +4,7 @@ argument_specs:
     options:
       otel_collector_version:
         type: str
-        default: 0.114.0
+        default: 0.166.0
         description: otel/opentelemetry-collector-contrib image tag.
       otel_collector_dir:
         type: path

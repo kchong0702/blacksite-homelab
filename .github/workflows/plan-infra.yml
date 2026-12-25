@@ -50,7 +50,7 @@ jobs:
             --argjson apps "$(scripts/workflows/app-stacks.sh infrastructure)" \
             --argjson cloud "$cloud" \
             --argjson databases "$(scripts/workflows/app-stacks.sh databases)" \
-            '["shared/tailscale","shared/cloudflare","prod/cloudflare"] + $apps + $cloud + $databases')
+            '["shared/tailscale","shared/cloudflare","shared/grafana","prod/cloudflare"] + $apps + $cloud + $databases')
           changed=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" | scripts/workflows/changed-stacks.sh "$stacks")
           if [ "$PLAN_ALL" != true ]; then stacks=$changed; fi
           echo "stacks=$stacks" >> "$GITHUB_OUTPUT"
