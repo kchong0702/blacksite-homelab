@@ -9,6 +9,7 @@ servers:
     cmd: sh -c "alembic upgrade head && exec python -m src.main"
     options:
       memory: 768m
+      add-host: host.docker.internal:host-gateway
       health-cmd: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ops-api/health', timeout=5)"
       health-interval: 30s
       health-timeout: 10s
@@ -23,6 +24,7 @@ servers:
     cmd: python -m src.worker
     options:
       memory: 512m
+      add-host: host.docker.internal:host-gateway
     env:
       clear:
         OPS_API_DATABASE__POOL_SIZE: "3"
@@ -71,6 +73,8 @@ env:
   clear:
     OPS_API_APP__FORWARDED_ALLOW_IPS: 172.16.0.0/12,192.168.0.0/16
     OPS_API_OBSERVABILITY__LOG_FORMAT: json
+    OPS_API_OBSERVABILITY__TRACING_ENABLED: "true"
+    OPS_API_OBSERVABILITY__OTLP_ENDPOINT: http://host.docker.internal:4318
     OPS_API_AUTH__ENABLED: "true"
     OPS_API_EZCAREER__URL: http://ezcareer-harness.internal/ezcareer
     OPS_API_ARTIFACT__URL: http://artifact-service.internal/artifact-service
